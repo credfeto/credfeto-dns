@@ -49,12 +49,22 @@ RANGES_DIR = "/usr/local/share/credfeto-adguard-home"
 # The reverse proxies (proxy-01/proxy-02, DMZ VLAN): the internal package,
 # registry and Docker Hub caches (pacman, aur, dotnet, npm, api-nuget,
 # docker-cache, docker-registry). The DNS records round-robin both.
-PROXIES = ["192.168.140.250", "192.168.140.251", "2a02:8010:61d5:140::250", "2a02:8010:61d5:140::251"]
+PROXIES = [
+    "192.168.140.250",
+    "192.168.140.251",
+    "2a02:8010:61d5:140::250",
+    "2a02:8010:61d5:140::251",
+]
 # download.technitium.com: Technitium's update check and DNS-app downloads.
 TECHNITIUM = ["206.189.140.177", "2400:6180:100:d0::b3c:c001"]
 # NextDNS (be6f94), the sole forwarder, over DoH. The IPv6 addresses are
 # steering.nextdns.io's AAAA answers (dns.nextdns.io is a CNAME to it).
-NEXTDNS = ["45.90.28.0/24", "45.90.30.0/24", "2a0f:3b03:100:2:5054:ff:fe90:4a77", "2a00:11c0:8:4::9"]
+NEXTDNS = [
+    "45.90.28.0/24",
+    "45.90.30.0/24",
+    "2a0f:3b03:100:2:5054:ff:fe90:4a77",
+    "2a00:11c0:8:4::9",
+]
 # abp.markridgwell.com blocklists (a CNAME to credfeto.github.io): GitHub
 # Pages' Fastly range.
 FASTLY = ["185.199.108.0/22", "2606:50c0::/32"]
@@ -87,6 +97,7 @@ NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
 
 def log(msg):
+    """Report progress or a problem on stderr."""
     print(f"egress: {msg}", file=sys.stderr)
 
 
@@ -103,27 +114,37 @@ def split(nets):
     IPv4 network, each collapsed so overlapping entries cannot make nft reject
     the set."""
     v4 = [n for n in nets if n.version == 4]
-    v6 = [n for n in nets if n.version == 6 and n not in NAT64 and not n.subnet_of(NAT64)]
+    v6 = [
+        n
+        for n in nets
+        if n.version == 6 and n not in NAT64 and not n.subnet_of(NAT64)
+    ]
     v6 += [nat64(n) for n in v4]
-    return list(ipaddress.collapse_addresses(v4)), list(ipaddress.collapse_addresses(v6))
+    return (
+        list(ipaddress.collapse_addresses(v4)),
+        list(ipaddress.collapse_addresses(v6)),
+    )
 
 
 def resolve(name):
+    """The sorted, de-duplicated HTTPS addresses a name resolves to."""
     infos = socket.getaddrinfo(name, 443, proto=socket.IPPROTO_TCP)
     return sorted({info[4][0] for info in infos})
 
 
 def load_cache():
+    """The last good resolved addresses, slug -> addresses."""
     try:
-        with open(CACHE_FILE) as f:
+        with open(CACHE_FILE, encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
         return {}
 
 
 def read_ranges(path):
+    """The networks listed in a ranges file, one per line, # comments."""
     nets = []
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         for line in f:
             line = line.split("#", 1)[0].strip()
             if line:
@@ -141,7 +162,10 @@ def gather_sets():
             addrs = resolve(name)
         except OSError as e:
             addrs = cache.get(slug, [])
-            log(f"{name} did not resolve ({e}); keeping the {len(addrs)} cached address(es)")
+            log(
+                f"{name} did not resolve ({e}); "
+                f"keeping the {len(addrs)} cached address(es)"
+            )
         resolved[slug] = addrs
         # Resolver-supplied 64:ff9b:: answers are dropped by split() and
         # recomputed from the IPv4 answers, so DNS64 state cannot make the
@@ -158,10 +182,11 @@ def gather_sets():
     # Unique temp name: a fixed ".tmp" let two concurrent runs replace each
     # other's file and fail with FileNotFoundError.
     fd, tmp = tempfile.mkstemp(dir=STATE_DIR, suffix=".json")
-    with os.fdopen(fd, "w") as f:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(resolved, f, indent=1, sort_keys=True)
     os.replace(tmp, CACHE_FILE)
     return sets
+
 
 def addr_rules(addrs, match):
     """One rule per family for a static list of addresses or networks."""
@@ -170,11 +195,14 @@ def addr_rules(addrs, match):
     for fam, kw in ((4, "ip"), (6, "ip6")):
         fam_nets = [str(n) for n in nets if n.version == fam]
         if fam_nets:
-            rules.append(f"{kw} daddr {{ {', '.join(fam_nets)} }} {match} accept")
+            rules.append(
+                f"{kw} daddr {{ {', '.join(fam_nets)} }} {match} accept"
+            )
     return rules
 
 
 def set_rules(slugs, sets, match):
+    """One rule per non-empty address set family, in slug order."""
     rules = []
     for slug in slugs:
         v4, v6 = sets[slug]
@@ -185,7 +213,8 @@ def set_rules(slugs, sets, match):
     return rules
 
 
-def chain(name, hook, pre, allows, log_prefix, enforce):
+def chain(name, hook, rules, log_prefix, enforce):
+    """A base chain: replies first, then rules, then log (and drop)."""
     lines = [
         f"\tchain {name} {{",
         f"\t\ttype filter hook {hook} priority filter - 10; policy accept;",
@@ -194,26 +223,43 @@ def chain(name, hook, pre, allows, log_prefix, enforce):
         "\t\tct state established,related accept",
         "\t\tct state invalid drop" if enforce else "",
     ]
-    lines += [f"\t\t{r}" for r in pre + allows]
-    lines.append(f'\t\tlimit rate 30/minute log prefix "{log_prefix}: " level info')
+    lines += [f"\t\t{r}" for r in rules]
+    lines.append(
+        f'\t\tlimit rate 30/minute log prefix "{log_prefix}: " level info'
+    )
     if enforce:
         lines.append("\t\tdrop")
     lines.append("\t}")
-    return [l for l in lines if l]
+    return [line for line in lines if line]
+
+
+def render_sets(sets):
+    """The named set definitions, sorted by slug, skipping empty ones."""
+    out = []
+    for slug, (v4, v6) in sorted(sets.items()):
+        families = (("v4", "ipv4_addr", v4), ("v6", "ipv6_addr", v6))
+        for suffix, kind, nets in families:
+            if not nets:
+                continue
+            elements = ", ".join(str(n) for n in nets)
+            out.append(f"\tset {slug}_{suffix} {{")
+            out.append(f"\t\ttype {kind}; flags interval;")
+            out.append(f"\t\telements = {{ {elements} }}")
+            out.append("\t}")
+    return out
 
 
 def render(sets, enforce):
-    out = [f"table inet {TABLE}", f"delete table inet {TABLE}", f"table inet {TABLE} {{"]
-    for slug, (v4, v6) in sorted(sets.items()):
-        for suffix, kind, nets in (("v4", "ipv4_addr", v4), ("v6", "ipv6_addr", v6)):
-            if not nets:
-                continue
-            out.append(f"\tset {slug}_{suffix} {{")
-            out.append(f"\t\ttype {kind}; flags interval;")
-            out.append(f"\t\telements = {{ {', '.join(str(n) for n in nets)} }}")
-            out.append("\t}")
+    """The whole nft script: drop and re-create the table in one go."""
+    out = [
+        f"table inet {TABLE}",
+        f"delete table inet {TABLE}",
+        f"table inet {TABLE} {{",
+    ]
+    out += render_sets(sets)
 
     host_allows = [
+        'oifname "lo" accept',
         # ICMPv6 is fundamental (NDP, PMTU discovery); IGMP is link-local
         # multicast housekeeping from the Docker bridges; DHCPv6 is address
         # configuration via the relay/server multicast address.
@@ -228,61 +274,95 @@ def render(sets, enforce):
         "meta l4proto { tcp, udp } th dport 53 accept",
     ]
     host_allows += addr_rules(NTP, "udp dport 123")
-    host_allows += addr_rules(PROXIES + TECHNITIUM + NEXTDNS + FASTLY, "tcp dport 443")
+    host_allows += addr_rules(
+        PROXIES + TECHNITIUM + NEXTDNS + FASTLY, "tcp dport 443"
+    )
     host_allows += addr_rules(SQL, "tcp dport 1433")
     host_allows += addr_rules(LOGS, "tcp dport 9428")
     host_allows += addr_rules(LOGS, "udp dport 514")
     host_allows += set_rules(HTTPS_SETS, sets, "tcp dport 443")
-    out += chain("host_out", "output", ['oifname "lo" accept'], host_allows, f"{PREFIX}-unmatched", enforce)
+    out += chain(
+        "host_out", "output", host_allows, f"{PREFIX}-unmatched", enforce
+    )
     out.append("}")
     return "\n".join(out) + "\n"
 
 
+def table_present():
+    """Whether the table is in the running ruleset."""
+    listed = subprocess.run(
+        ["nft", "list", "table", "inet", TABLE],
+        capture_output=True,
+        check=False,
+    )
+    return listed.returncode == 0
+
+
 def loaded():
+    """The ruleset last loaded, or None when it is not live any more."""
     try:
-        with open(LOADED_FILE) as f:
+        with open(LOADED_FILE, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return None
     # The table can be gone even though the file is current (after a reboot,
     # or someone flushing the ruleset).
-    if subprocess.run(["nft", "list", "table", "inet", TABLE], capture_output=True).returncode != 0:
+    if not table_present():
         return None
     return text
 
 
+def read_enforce():
+    """Whether to drop unmatched connections; fails closed."""
+    # Only an explicit "false" means observation mode.
+    try:
+        with open(ENFORCE_FILE, encoding="utf-8") as f:
+            return f.read().strip() != "false"
+    except OSError:
+        return True
+
+
+def nft_file(args, path, failure):
+    """Run nft over a ruleset file; exit, removing it, if nft fails."""
+    result = subprocess.run(
+        ["nft", *args, "-f", path],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        os.unlink(path)
+        sys.exit(f"egress: {failure}:\n{result.stderr}")
+
+
+def apply(text, enforce):
+    """Check, then load, the ruleset when it differs from the loaded one."""
+    if text == loaded():
+        return
+    fd, path = tempfile.mkstemp(dir=STATE_DIR, suffix=".nft")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    # Check first, so a bad ruleset never touches the loaded one; the load
+    # itself is one transaction as well.
+    nft_file(["-c"], path, "ruleset rejected, previous one left in place")
+    nft_file([], path, "load failed, previous ruleset left in place")
+    os.replace(path, LOADED_FILE)
+    mode = "enforcing" if enforce else "observation mode"
+    log(f"loaded table inet {TABLE} ({mode})")
+
+
 def main():
+    """Build the table and load it if it changed; must run as root."""
     if os.geteuid() != 0:
         sys.exit("egress: must run as root")
     # The refresh timer and the firewall sync can start in the same second;
     # serialise runs so they don't race over the cache and the loaded table.
     os.makedirs(STATE_DIR, exist_ok=True)
-    lock = open(os.path.join(STATE_DIR, "egress.lock"), "w")
-    fcntl.flock(lock, fcntl.LOCK_EX)
-    # Fail closed: only an explicit "false" means observation mode.
-    try:
-        with open(ENFORCE_FILE) as f:
-            enforce = f.read().strip() != "false"
-    except OSError:
-        enforce = True
-    text = render(gather_sets(), enforce)
-    if text == loaded():
-        return
-    fd, path = tempfile.mkstemp(dir=STATE_DIR, suffix=".nft")
-    with os.fdopen(fd, "w") as f:
-        f.write(text)
-    # Check first, so a bad ruleset never touches the loaded one; the load
-    # itself is one transaction as well.
-    check = subprocess.run(["nft", "-c", "-f", path], capture_output=True, text=True)
-    if check.returncode != 0:
-        os.unlink(path)
-        sys.exit(f"egress: ruleset rejected, previous one left in place:\n{check.stderr}")
-    load = subprocess.run(["nft", "-f", path], capture_output=True, text=True)
-    if load.returncode != 0:
-        os.unlink(path)
-        sys.exit(f"egress: load failed, previous ruleset left in place:\n{load.stderr}")
-    os.replace(path, LOADED_FILE)
-    log(f"loaded table inet {TABLE} ({'enforcing' if enforce else 'observation mode'})")
+    lock_path = os.path.join(STATE_DIR, "egress.lock")
+    with open(lock_path, "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        enforce = read_enforce()
+        apply(render(gather_sets(), enforce), enforce)
 
 
 if __name__ == "__main__":

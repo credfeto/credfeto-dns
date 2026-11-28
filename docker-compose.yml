@@ -18,6 +18,12 @@ services:
     hostname: dns-server
     restart: always
     network_mode: host
+    # The DNS_SERVER_* variables are first-run bootstrap only: Technitium
+    # reads them only when its config files under /etc/dns do not exist
+    # yet, so changing them later has no effect. Ongoing server settings
+    # live in scripts/server-settings.conf and are applied by ./update
+    # (see docs/server-settings.md). The recursion ACL is kept here so a
+    # fresh server is not an open resolver before its first ./update.
     environment:
       - DNS_SERVER_DOMAIN=dns-server
       - DNS_SERVER_ADMIN_PASSWORD=${DNS_ADMIN_PASSWORD}
@@ -26,12 +32,6 @@ services:
       - DNS_SERVER_WEB_SERVICE_HTTPS_PORT=53443
       - DNS_SERVER_RECURSION=UseSpecifiedNetworkACL
       - DNS_SERVER_RECURSION_NETWORK_ACL=10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7,fe80::/10,2a02:8010:61d5::/48
-      - DNS_SERVER_FORWARDERS=https://security.cloudflare-dns.com/dns-query
-      - DNS_SERVER_FORWARDER_PROTOCOL=Https
-      - DNS_SERVER_ENABLE_BLOCKING=true
-      - DNS_SERVER_ALLOW_TXT_BLOCKING_REPORT=true
-      - DNS_SERVER_BLOCK_LIST_URLS=https://abp.markridgwell.com/hosts.txt,https://abp.markridgwell.com/adblock.txt
-      - DNS_SERVER_LOG_USING_LOCAL_TIME=true
     volumes:
       - /data/technitium/config:/etc/dns
       - /data/technitium/logs:/var/log/technitium/dns

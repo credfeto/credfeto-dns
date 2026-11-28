@@ -15,3 +15,4 @@ This is an index of local instructions that apply to just this project.
 ## Instruction Files
 <!-- Locally Maintained -->
 * [DNS Zones](dns-zones.instructions.md): reverse zone naming, PTR target selection, and the rule to keep reverse zones in sync with forward zone changes.
+* [Server Settings](server-settings.instructions.md): every non-default Technitium setting is set through `scripts/server-settings.conf`, secrets stay in `scripts/.env`, and zone transfers and NOTIFY stay disabled.

@@ -12,10 +12,10 @@ n/a (no code)
 
 ## Python
 
-| Package | Line Coverage |
-| --- | --- |
-| scripts/check-zone-sync | 98.5% |
-| **Overall (Python)** | **98.5%** |
+| Package | Line Coverage | Covered | Coverable |
+| --- | --- | --- | --- |
+| credfeto-dns | 98.9% | 352 | 356 |
+| **Overall (Python)** | **98.9%** | **352** | **356** |
 
 ## Shell
 
@@ -23,4 +23,4 @@ excluded
 
 ---
 
-Captured at commit `7120ff4295bfbf6b9ac17e22a2572ce2d50b90bd` on 2026-10-30.
+Captured at commit `3e8ff2e839e97d9e614f50c7cd777519b1d6077d` on 2026-11-28.
