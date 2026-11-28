@@ -55,18 +55,17 @@ deliberately rotated so adjacent lines are *not* the same host.
 
 ## What the DNS server is configured to reach externally
 
-From `docker-compose.yml`:
+From `scripts/server-settings.conf`, which `./update` applies on every
+run (see [Server settings](../server-settings.md)):
 
-- `DNS_SERVER_FORWARDERS=https://security.cloudflare-dns.com/dns-query`
-  (DoH, HTTPS/443) — **stale/misleading**: `DNS_*` env vars only take
-  effect on first-run bootstrap, not on every restart. Verified live via
-  the Technitium API (`/api/settings/get`) on all six nodes: the real,
-  current forwarder on every node is `https://dns.nextdns.io/be6f94/DNS-0X`
-  (per-node device path), `forwarderProtocol: Https`, consistently — this
-  compose line no longer reflects reality. Worth fixing in
-  `docker-compose.yml` anyway so a fresh volume/redeploy doesn't silently
-  revert to Cloudflare, but it's not an active problem today.
-- `DNS_SERVER_BLOCK_LIST_URLS` — hourly-ish fetch of blocklists over
+- `forwarders=https://dns.nextdns.io/${NEXTDNS_PROFILE_ID}/${NODE_NAME}`
+  (DoH, HTTPS/443, `forwarderProtocol=Https`) — one NextDNS device path
+  per node (`DNS-0X`, from the hostname), with the profile id kept in
+  the untracked `scripts/.env`. This matches what the Technitium API
+  (`/api/settings/get`) showed live on all six nodes. The Cloudflare
+  forwarder that `docker-compose.yml` used to list was stale (the
+  `DNS_SERVER_*` variables only apply on first run) and has been removed.
+- `blockListUrls` — hourly-ish fetch of blocklists over
   HTTPS/443 from `abp.markridgwell.com` — CNAME to `credfeto.github.io`
   (GitHub Pages), resolving within GitHub Pages' Fastly range
   (confirmed: `185.199.108-111.153` / `2606:50c0:8000-8003::153`).

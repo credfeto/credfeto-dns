@@ -75,7 +75,7 @@ Pulls the latest repo changes, ensures the container is running, applies firewal
 
 ### Zone changes
 
-Edit zone files in `zones/`, commit, and push. The systemd timer will pick up the changes within 15 minutes and import the updated zones via the Technitium API. Changes to `update` (firewall rules), `docker-compose.yml`, the egress table builder (`scripts/egress`), its units or `scripts/github-egress-ranges` are applied the same way: `sync-zones` runs `./update` when the checkout is ahead of the commit `./update` last applied (recorded in `/var/lib/credfeto-adguard-home/applied-head`). To apply immediately:
+Edit zone files in `zones/`, commit, and push. The systemd timer will pick up the changes within 15 minutes and import the updated zones via the Technitium API. Changes to `update` (firewall rules), `docker-compose.yml`, the egress table builder (`scripts/egress`), its units, `scripts/github-egress-ranges` or the server settings (`scripts/server-settings`, `scripts/server-settings.conf`) are applied the same way: `sync-zones` runs `./update` when the checkout is ahead of the commit `./update` last applied (recorded in `/var/lib/credfeto-adguard-home/applied-head`). To apply immediately:
 
 ```sh
 ./scripts/sync-zones
@@ -101,7 +101,8 @@ docker compose restart dns-server
 | --- | --- |
 | `install` | Installs and enables the systemd timer for zone sync |
 | `update` | Full update: pull, start container, apply firewall rules |
-| `scripts/sync-zones` | Pull latest; import changed zones via API. Refreshes the egress table first. If the pulled commits change host config (`update`, `docker-compose.yml`, `scripts/egress`, its units or `scripts/github-egress-ranges`) that hasn't been applied yet, it runs `./update` instead. `--all` imports every zone. |
+| `scripts/sync-zones` | Pull latest; import changed zones via API. Refreshes the egress table first. If the pulled commits change host config (`update`, `docker-compose.yml`, `scripts/egress`, its units, `scripts/github-egress-ranges`, `scripts/server-settings` or `scripts/server-settings.conf`) that hasn't been applied yet, it runs `./update` instead. `--all` imports every zone and applies the server settings. `--dry-run` prints the server settings request without calling the API. |
+| `scripts/server-settings` | Builds the `/api/settings/set` request from `scripts/server-settings.conf` (see [Server settings](docs/server-settings.md)). Called by `sync-zones --all`; `--dry-run` prints it with the token redacted. |
 | `scripts/egress` | Builds and loads the egress nftables table `inet dns_egress` (installed as `/usr/local/bin/dns-egress`; run by `update`, `sync-zones` and `dns-egress-refresh.timer`). Loads only when the rendered table differs from the loaded one. |
 | `scripts/update-github-egress-ranges` | Regenerates `scripts/github-egress-ranges` from <https://api.github.com/meta>. Run by the `Repo: Update GitHub egress ranges` workflow, not on a DNS node. |
 | `reset` | Stop and remove containers, then run `update` |
@@ -116,10 +117,11 @@ docker compose restart dns-server
 | --- | --- |
 | `.env` | Admin password (not committed) |
 | `.env.example` | Template for `.env` |
-| `scripts/.env` | API token for zone sync (not committed) |
+| `scripts/.env` | API token for zone sync and the NextDNS profile id (not committed) |
 | `scripts/.env.example` | Template for `scripts/.env` |
+| `scripts/server-settings.conf` | Technitium server settings, applied on every `./update` (see [Server settings](docs/server-settings.md)) |
 | `zones/` | Version-controlled zone files, mounted into the container |
-| `docker-compose.yml` | Container definition |
+| `docker-compose.yml` | Container definition; its `DNS_SERVER_*` variables apply on first run only |
 
 ## Data directories
 
@@ -191,7 +193,8 @@ The required `PR: Zone Lint` workflow runs these on every pull request, together
 - The container uses `network_mode: host` — it binds directly to the host's network stack. Firewall rules are the primary access control.
 - DHCP ports 67/68 are explicitly rejected at the firewall even though Technitium's DHCP server is inactive by default.
 - Outbound traffic is deny-by-default with an explicit allow-list (see [Egress firewall](#egress-firewall)).
-- `DNS_SERVER_RECURSION=AllowOnlyForPrivateNetworks` prevents this server from acting as an open resolver.
+- Recursion is limited to private ranges and the site's IPv6 prefix (`recursion=UseSpecifiedNetworkACL` in `scripts/server-settings.conf`, with the same ACL as a first-run default in `docker-compose.yml`), so this server is not an open resolver.
+- Zone transfers and NOTIFY are never allowed: `scripts/server-settings` always sends both network lists cleared, because zones sync from git.
 - The admin UI uses a self-signed certificate on port 53443. Accept the browser warning or add the cert to your trust store.
 
 ## Egress firewall

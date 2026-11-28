@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+# pylint: disable=invalid-name
+"""Build the Technitium /api/settings/set request from server-settings.conf.
+
+Every setting listed in the conf is sent on every run (overwrite-always);
+settings that are not listed are left as they are on the server. The
+form body is printed to stdout for sync-zones to POST; warnings about
+anything skipped go to stderr. --dry-run prints the request in readable
+form instead, with the token redacted, and calls nothing.
+
+Values may use ${NAME} placeholders. NODE_NAME is the host's short name
+in upper case (dns-01 becomes DNS-01); every other name is read from
+scripts/.env. A setting whose placeholder cannot be filled is dropped
+with a warning rather than sent half-built, and so is every other
+setting in its group (see GROUPS), so a forwarder protocol is never
+applied without its forwarder.
+
+Zone transfers and NOTIFY are never allowed, because zones are synced
+from git: zoneTransferAllowedNetworks and notifyAllowedNetworks are
+always sent cleared, and a conf entry for either is ignored.
+"""
+
+import argparse
+import os
+import re
+import socket
+import sys
+from urllib.parse import quote
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+DEFAULT_CONF = os.path.join(SCRIPT_DIR, "server-settings.conf")
+DEFAULT_ENV = os.path.join(SCRIPT_DIR, ".env")
+DEFAULT_API_URL = "https://localhost:53443"
+
+# Technitium clears a network list when it is sent the literal "false".
+CLEARED = "false"
+ENFORCED = {
+    "zoneTransferAllowedNetworks": CLEARED,
+    "notifyAllowedNetworks": CLEARED,
+}
+
+# Settings that only make sense together: when one of them is dropped,
+# the rest of its group is dropped too.
+GROUPS = (("forwarders", "forwarderProtocol"),)
+
+NODE_PATTERN = re.compile(r"^dns-\d+$", re.IGNORECASE)
+PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def warn(stream, message):
+    """Write one warning line to the given stream."""
+    stream.write(f"server-settings: warning: {message}\n")
+
+
+def parse_conf(lines, err):
+    """Return the (key, value) pairs in conf lines, in order.
+
+    Blank lines and lines starting with # are skipped. Each other line
+    is key=value, split on the first = only, so values may contain =;
+    key= is a valid empty value. A line with no = or no key is skipped
+    with a warning. A later entry for the same key replaces an earlier
+    one, keeping the earlier position.
+    """
+    settings = {}
+    for number, raw in enumerate(lines, start=1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not key:
+            warn(err, f"line {number} is not key=value, skipped: {line}")
+            continue
+        settings[key] = value.strip()
+    return list(settings.items())
+
+
+def read_env(lines):
+    """Return the NAME=value pairs in .env lines as a dict.
+
+    Comments and lines without = are ignored and the last entry for a
+    name wins, matching how sync-zones reads the same file.
+    """
+    values = {}
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, separator, value = line.partition("=")
+        if separator and name.strip():
+            values[name.strip()] = value.strip()
+    return values
+
+
+def node_name(hostname):
+    """Return the forwarder node suffix for a hostname, or None.
+
+    The short name must look like dns-NN; it is returned in upper case,
+    so dns-01.lan becomes DNS-01.
+    """
+    short = hostname.split(".", 1)[0]
+    if NODE_PATTERN.match(short):
+        return short.upper()
+    return None
+
+
+def expand(value, variables):
+    """Fill ${NAME} placeholders in value from variables.
+
+    Returns (expanded, missing): missing is the sorted list of names
+    that had no non-empty value, in which case expanded is None.
+    """
+    names = PLACEHOLDER.findall(value)
+    missing = sorted({name for name in names if not variables.get(name)})
+    if missing:
+        return None, missing
+    return PLACEHOLDER.sub(lambda m: variables[m.group(1)], value), []
+
+
+def resolve(settings, variables, err):
+    """Return the settings to send, as an ordered list of (key, value).
+
+    Placeholders are filled from variables; a setting that cannot be
+    filled is dropped, along with the rest of its group. Entries for
+    the enforced settings are ignored, and the enforced values are
+    appended at the end.
+    """
+    resolved = []
+    dropped = set()
+    for key, value in settings:
+        if key in ENFORCED:
+            warn(err, f"{key} is enforced as cleared; conf entry ignored")
+            continue
+        expanded, missing = expand(value, variables)
+        if missing:
+            warn(err, f"{key} skipped: {', '.join(missing)} not set")
+            dropped.add(key)
+            continue
+        resolved.append((key, expanded))
+    present = {key for key, _ in resolved}
+    for group in GROUPS:
+        if dropped.intersection(group):
+            for key in present.intersection(group):
+                warn(err, f"{key} skipped with {'/'.join(group)}")
+                dropped.add(key)
+    kept = [(key, value) for key, value in resolved if key not in dropped]
+    return kept + list(ENFORCED.items())
+
+
+def form_body(settings):
+    """Return settings URL-encoded as an x-www-form-urlencoded body."""
+    return "&".join(
+        f"{quote(key, safe='')}={quote(value, safe='')}"
+        for key, value in settings
+    )
+
+
+def dry_run_text(settings, api_url):
+    """Return the request as readable text, with the token redacted."""
+    lines = [f"POST {api_url}/api/settings/set?token=<redacted>"]
+    lines.extend(f"  {key}={value}" for key, value in settings)
+    return "\n".join(lines) + "\n"
+
+
+def read_lines(path):
+    """Return the lines of a UTF-8 text file, or [] if it is missing."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def build_parser():
+    """Return the command line parser."""
+    parser = argparse.ArgumentParser(
+        prog="server-settings",
+        description="Build the Technitium settings request.",
+    )
+    parser.add_argument("--conf", default=DEFAULT_CONF)
+    parser.add_argument("--env", default=DEFAULT_ENV)
+    parser.add_argument("--hostname", default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv=None, streams=None):
+    """Print the request for the settings in the conf; return 0 or 1.
+
+    streams is an optional (out, err) pair, defaulting to stdout and
+    stderr. The exit code is 1 only when the conf cannot be read.
+    """
+    out, err = streams or (sys.stdout, sys.stderr)
+    args = build_parser().parse_args(argv)
+    try:
+        with open(args.conf, encoding="utf-8") as handle:
+            conf_lines = handle.read().splitlines()
+    except OSError as error:
+        err.write(f"server-settings: cannot read {args.conf}: {error}\n")
+        return 1
+    variables = read_env(read_lines(args.env))
+    hostname = args.hostname or socket.gethostname()
+    node = node_name(hostname)
+    if node:
+        variables["NODE_NAME"] = node
+    else:
+        variables.pop("NODE_NAME", None)
+        warn(err, f"hostname {hostname} is not dns-NN; NODE_NAME not set")
+    settings = resolve(parse_conf(conf_lines, err), variables, err)
+    if args.dry_run:
+        api_url = variables.get("DNS_API_URL") or DEFAULT_API_URL
+        out.write(dry_run_text(settings, api_url))
+    else:
+        out.write(form_body(settings))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
