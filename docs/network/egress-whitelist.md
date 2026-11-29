@@ -174,7 +174,8 @@ rules too. **Confirmed via the API**: Technitium's "Query Logs (SQL
 Server)" app is installed (`/api/apps/list` on dns-01) — this is it, not
 an unrelated service. Still to confirm: whether this should keep running
 on every node vs. consolidating, and whether the SQL Server itself is
-locked down to only accept from the DNS VLAN.
+locked down to only accept from the DNS VLAN. **Removed:** the app was uninstalled once query
+logs moved to VictoriaLogs (Log Exporter), so the 1433 allow is gone.
 
 ## Other likely requirements not yet seen live
 
@@ -232,8 +233,8 @@ locked down to only accept from the DNS VLAN.
    never needs direct Docker Hub egress. No public range needed after all.
 6. ~~What is `192.168.130.254:1433` (MSSQL) for?~~ **Resolved:** Technitium's
    own "Query Logs (SQL Server)" app, confirmed installed via the API.
-   Still open: does it need to stay reachable from every node, or should
-   logging be consolidated?
+   **Removed:** query logs now go to VictoriaLogs via the Log Exporter app,
+   so the app was uninstalled and the 1433 allow dropped.
 7. ~~What exactly calls `api.github.com`?~~ **Resolved, and the earlier
    "GitHub API" attribution was wrong.** Direct TLS cert probe on
    `20.26.156.215` shows `CN=github.com`, not the API. Also confirmed
@@ -457,9 +458,6 @@ allow_egress_ipv4 "192.168.42.1/32" 123 udp
 # still needs an explicit allow if OPNsense enforces inter-VLAN rules.
 allow_egress_ipv4 "192.168.140.250/32" 443 tcp
 allow_egress_ipv4 "192.168.140.251/32" 443 tcp
-
-# --- Confirmed: Technitium's own MSSQL query-logging app ---
-allow_egress_ipv4 "192.168.130.254/32" 1433 tcp
 
 # --- NOT YET RESOLVED, blocks going live - see open questions 9-11 ---
 # github.com, cdn-mirror.chaotic.cx: no static rule works (CDN/Cloudflare
