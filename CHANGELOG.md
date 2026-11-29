@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Home Assistant (IoT VLAN) may resolve the internal zones, e.g. monitoring for metrics
 - Dropped the SQL Server egress allow (1433/tcp): query logs go to VictoriaLogs instead
 - Untrusted VLANs are refused the internal and reverse zones, except the TRMNL and HA names
 - Egress firewall moved from firewalld policy and ipsets to an atomically replaced nftables table
