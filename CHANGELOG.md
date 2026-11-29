@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Dropped the SQL Server egress allow (1433/tcp): query logs go to VictoriaLogs instead
 - Untrusted VLANs are refused the internal and reverse zones, except the TRMNL and HA names
 - Egress firewall moved from firewalld policy and ipsets to an atomically replaced nftables table
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL

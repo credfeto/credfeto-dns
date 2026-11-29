@@ -70,8 +70,6 @@ NEXTDNS = [
 FASTLY = ["185.199.108.0/22", "2606:50c0::/32"]
 # NTP via OPNsense, not the public pool.
 NTP = ["192.168.42.1"]
-# Technitium's "Query Logs (SQL Server)" app (sql-server.lan).
-SQL = ["192.168.130.254"]
 # monitoring.lan: VictoriaLogs HTTP ingest (journald via
 # systemd-journal-upload) on 9428/tcp, and the Log Exporter app's DNS query
 # logs as syslog on 514/udp. IPv4 only: the monitoring stack publishes its
@@ -277,7 +275,6 @@ def render(sets, enforce):
     host_allows += addr_rules(
         PROXIES + TECHNITIUM + NEXTDNS + FASTLY, "tcp dport 443"
     )
-    host_allows += addr_rules(SQL, "tcp dport 1433")
     host_allows += addr_rules(LOGS, "tcp dport 9428")
     host_allows += addr_rules(LOGS, "udp dport 514")
     host_allows += set_rules(HTTPS_SETS, sets, "tcp dport 443")
