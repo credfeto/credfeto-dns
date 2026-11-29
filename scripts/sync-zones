@@ -128,6 +128,31 @@ apply_query_access() {
     [ "${_failed}" -eq 0 ] || echo "sync-zones: warning: ${_failed} zone(s) did not get their query access set; retried on the next run" >&2
 }
 
+# State kept between runs, in the same directory as ./update's
+# applied-head. SYNC_ZONES_STATE_DIR moves it (the tests use this).
+STATE_DIR="${SYNC_ZONES_STATE_DIR:-/var/lib/credfeto-adguard-home}"
+
+# The commit whose zone files were all imported. Written after every
+# run in which no import failed; see changed_zones.
+IMPORTED_HEAD_FILE="${STATE_DIR}/zones-imported-head"
+
+record_imported_head() {
+    { mkdir -p "${STATE_DIR}" && git -C "${BASEDIR}" rev-parse HEAD > "${IMPORTED_HEAD_FILE}"; } 2> /dev/null \
+        || echo "sync-zones: warning: could not record the imported commit in ${IMPORTED_HEAD_FILE}; every zone is imported again on the next run" >&2
+}
+
+# overwriteZone=true makes the node's zone exactly the file: Technitium
+# deletes every record in the zone except the SOA and DNSSEC records,
+# then imports the file, whose SOA and NS replace the node's. A plain
+# overwrite import only replaces records with the same name and type, so
+# a record removed from the file stayed on the node, and a name changed
+# to a CNAME (scripts/check-zone-names rule 2) was refused because its
+# old A/AAAA records were still there. check-zone-names rule 3 keeps a
+# CNAME name free of other records, so the file always imports into the
+# emptied zone.
+#
+# Technitium reports a failed call as HTTP 200 with "status":"error", so
+# the response body decides whether the import worked.
 import_zone() {
     _ZONE_NAME="$(basename "$1" .db)"
     echo "sync-zones: importing ${_ZONE_NAME}..."
@@ -135,10 +160,17 @@ import_zone() {
     curl -sf -k -X POST \
         "${DNS_API_URL}/api/zones/create?token=${DNS_API_TOKEN}&zone=${_ZONE_NAME}&type=Primary" \
         > /dev/null 2>&1 || true
-    curl -sf -k -X POST \
-        "${DNS_API_URL}/api/zones/import?token=${DNS_API_TOKEN}&zone=${_ZONE_NAME}&overwrite=true" \
-        -F "zoneFile=@$1" \
-        || { echo "sync-zones: import failed for ${_ZONE_NAME}" >&2; return 1; }
+    _response="$(curl -sf -k -X POST \
+        "${DNS_API_URL}/api/zones/import?token=${DNS_API_TOKEN}&zone=${_ZONE_NAME}&overwrite=true&overwriteZone=true" \
+        -F "zoneFile=@$1")" || _response=""
+    case "${_response}" in
+        *'"status":"ok"'*)
+            echo "${_response}"
+            return 0
+            ;;
+    esac
+    echo "sync-zones: import failed for ${_ZONE_NAME}: ${_response:-no response from the API}" >&2
+    return 1
 }
 
 if [ "${IMPORT_ALL}" = "true" ]; then
@@ -151,13 +183,14 @@ if [ "${IMPORT_ALL}" = "true" ]; then
     done
     apply_query_access
     [ "${ERRORS}" -eq 0 ] || die "sync-zones: ${ERRORS} zone(s) failed to import."
+    record_imported_head
     echo "sync-zones: all zones imported."
     exit 0
 fi
 
 # Written by ./update once it has applied the host config at that commit.
 # Keep in sync with ./update.
-APPLIED_HEAD_FILE="/var/lib/credfeto-adguard-home/applied-head"
+APPLIED_HEAD_FILE="${STATE_DIR}/applied-head"
 
 # Paths whose changes only take effect when ./update runs: the inbound
 # firewall rules (update), the egress table builder, its units and the
@@ -245,7 +278,22 @@ NEW_HEAD="$(git -C "${BASEDIR}" rev-parse HEAD)"
 
 apply_host_config_if_changed
 
-CHANGED_ZONES="$(git -C "${BASEDIR}" diff --name-only "${PREV_HEAD}..${NEW_HEAD}" -- 'zones/*.db')"
+# The zones to import are those changed since the last commit whose zones
+# all imported, not just those in this pull, so a failed import is retried
+# on every run until it works. With no usable record (a node set up before
+# this existed, or a commit no longer in the history) every zone is
+# imported once.
+changed_zones() {
+    _imported="$(cat "${IMPORTED_HEAD_FILE}" 2> /dev/null || true)"
+    if [ -n "${_imported}" ] && git -C "${BASEDIR}" cat-file -e "${_imported}^{commit}" 2> /dev/null; then
+        git -C "${BASEDIR}" diff --name-only "${_imported}..${NEW_HEAD}" -- 'zones/*.db'
+        return 0
+    fi
+    echo "sync-zones: no record of the last imported commit; importing every zone" >&2
+    git -C "${BASEDIR}" ls-files -- 'zones/*.db'
+}
+
+CHANGED_ZONES="$(changed_zones)"
 
 # Import before setting access, so a newly created zone gets its ACL in this run.
 import_changed_zones() {
@@ -260,6 +308,7 @@ import_changed_zones() {
     done
 }
 
+ERRORS=0
 if [ -n "${CHANGED_ZONES}" ]; then
     echo "sync-zones: zone changes detected, importing..."
     import_changed_zones
@@ -267,15 +316,16 @@ fi
 
 apply_query_access
 
-if [ "${PREV_HEAD}" = "${NEW_HEAD}" ]; then
-    echo "sync-zones: no changes pulled, nothing to do."
-    exit 0
-fi
+[ "${ERRORS}" -eq 0 ] || die "sync-zones: ${ERRORS} zone(s) failed to import; retried on the next run."
+record_imported_head
 
 if [ -z "${CHANGED_ZONES}" ]; then
-    echo "sync-zones: no zone changes in this pull, skipping import."
+    if [ "${PREV_HEAD}" = "${NEW_HEAD}" ]; then
+        echo "sync-zones: no changes pulled, nothing to do."
+    else
+        echo "sync-zones: no zone changes in this pull, skipping import."
+    fi
     exit 0
 fi
 
-[ "${ERRORS}" -eq 0 ] || die "sync-zones: ${ERRORS} zone(s) failed to import."
 echo "sync-zones: done."
