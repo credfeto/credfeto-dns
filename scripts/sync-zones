@@ -201,7 +201,7 @@ APPLIED_HEAD_FILE="${STATE_DIR}/applied-head"
 # GitHub ranges it reads, the container definition, and the server
 # settings and apps that configure_server and configure_apps apply (via
 # sync-zones --all).
-HOST_CONFIG_PATHS="update docker-compose.yml scripts/egress scripts/dns-egress-refresh.service scripts/dns-egress-refresh.timer scripts/github-egress-ranges scripts/server-settings scripts/server-settings.conf scripts/technitium-apps scripts/technitium-apps.json scripts/log-exporter.json scripts/dns64.json scripts/dns-rebinding-protection.json scripts/filter-aaaa.json"
+HOST_CONFIG_PATHS="update docker-compose.yml scripts/egress scripts/dns-egress-refresh.service scripts/dns-egress-refresh.timer scripts/github-egress-ranges scripts/server-settings scripts/server-settings.conf scripts/technitium-apps scripts/technitium-apps.json scripts/log-exporter.json scripts/dns64.json scripts/dns-rebinding-protection.json"
 
 # Re-run ./update when the checkout holds host-config changes that were
 # never applied since the commit ./update last recorded. With no usable

@@ -306,7 +306,8 @@ class MainTests(TestCase):
         code, out, _ = self.run_main(["--dry-run"], {})
         self.assertEqual(0, code)
         self.assertIn("install DNS64 >= 6.0 (dns64.json)", out)
-        self.assertIn("install Auto PTR >= 5.0 (no config)", out)
+        self.assertIn("uninstall Auto PTR", out)
+        self.assertIn("uninstall Filter AAAA", out)
         self.assertIn("uninstall Query Logs (SQL Server)", out)
 
     def test_dry_run_only(self):

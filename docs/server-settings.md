@@ -122,8 +122,8 @@ A setting that needs a non-default value goes in the conf, never only in the UI.
 | Log Exporter | `scripts/log-exporter.json` | Ships every query as syslog to VictoriaLogs on `monitoring.lan`. `sync-zones` re-saves its config when VictoriaLogs has seen nothing from the node for 15 minutes |
 | DNS64 | `scripts/dns64.json` | Synthesises `64:ff9b::/96` AAAA records for IPv4-only names (not RFC 1918), which NAT64 through TAYGA on OPNsense needs |
 | DNS Rebinding Protection | `scripts/dns-rebinding-protection.json` | On, with the app's default private networks and domains |
-| Auto PTR | none | Installed on every node; it has no config |
-| Filter AAAA | `scripts/filter-aaaa.json` | Installed with filtering off (`enableFilterAaaa: false`) |
+| Auto PTR | uninstalled | Unused: no zone has an `APP` record, and every PTR is in the reverse zones in git |
+| Filter AAAA | uninstalled | Unused: it was installed with filtering off |
 | Query Logs (SQL Server) | uninstalled | Query logs go only through the Log Exporter to VictoriaLogs |
 
 ### UI-managed
