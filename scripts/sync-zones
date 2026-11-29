@@ -88,7 +88,7 @@ configure_log_exporter() {
 # (192.168.60.0/24) and Printers (192.168.66.0/24), plus their IPv6 /64s, get REFUSED for the LAN zones (lan, *.lan), every
 # reverse zone (*.arpa) and the internal *.markridgwell.com zones. Only the
 # names those devices actually use stay open to them: the TRMNL display's
-# server (trmnl, trmnl-assets) and Home Assistant, which the H&T sensors
+# server (trmnl) and Home Assistant, which the H&T sensors
 # report to. Every other client is allowed as before. Public DoH/DoT
 # resolver zones (dns.google, *.cloudflare-dns.com, ...) are left open.
 # Home Assistant (192.168.34.8 and its IPv6 address on the IoT /64) is the
@@ -96,7 +96,7 @@ configure_log_exporter() {
 # names such as monitoring.markridgwell.com (metrics). Technitium uses the
 # first matching ACL entry, so its allows come before the IoT denies.
 RESTRICTED_QUERY_ACL="192.168.34.8,2a02:8010:61d5:34::8,!192.168.34.0/24,!2a02:8010:61d5:34::/64,!192.168.60.0/24,!2a02:8010:61d5:60::/64,!192.168.66.0/24,!2a02:8010:61d5:66::/64,0.0.0.0/0,::/0"
-OPEN_TO_UNTRUSTED_ZONES="trmnl.markridgwell.com trmnl-assets.markridgwell.com homeassistant.markridgwell.com"
+OPEN_TO_UNTRUSTED_ZONES="trmnl.markridgwell.com homeassistant.markridgwell.com"
 
 zone_is_restricted() {
     for _open in ${OPEN_TO_UNTRUSTED_ZONES}; do

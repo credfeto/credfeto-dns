@@ -120,6 +120,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Watchtower removes old images after updates and polls on an overridable cron schedule
 ### Deprecated
 ### Removed
+- trmnl-assets is no longer open to the IoT VLAN; only the TRMNL server VM ever looks it up
 - linux-cache-01/02.markridgwell.com zones, used only by the old Dozzle route; delete by hand
 - Removed `homepage.lan`, its PTR and the `home.markridgwell.com` zone (delete it by hand)
 - Removed the unreferenced AdGuard Home `certs/` folder (#46)
