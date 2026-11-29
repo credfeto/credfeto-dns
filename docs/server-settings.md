@@ -66,6 +66,7 @@ This prints the request `configure_server` would send (the URL with the token re
 | `recursion`, `recursionNetworkACL` | `UseSpecifiedNetworkACL`; private ranges, ULA, link-local and `2a02:8010:61d5::/48` | Recursion for internal clients only, so the node is not an open resolver |
 | `forwarders`, `forwarderProtocol` | `https://dns.nextdns.io/${NEXTDNS_PROFILE_ID}/${NODE_NAME}`, `Https` | NextDNS over DoH, one device path per node. This matches what every node already had, set by hand. |
 | `enableBlocking`, `allowTxtBlockingReport` | `true`, `true` | Blocking on, with a TXT report for blocked names |
+| `blockingType` | `NxDomain` | Blocked names get NXDOMAIN. Pinned (it is the default) so it can't be changed in the UI and survive |
 | `blockListUrls` | The two `abp.markridgwell.com` lists | The only lists in use. The hagezi lists were deliberately turned off. |
 | `loggingType` | `File` | Query logging writes through the main log, which drops everything when logging is off |
 | `logQueries` | `true` | Every query is logged on every node. The Log Exporter app ships them to VictoriaLogs, the only query-log sink |
@@ -103,7 +104,6 @@ Everything else, including:
 - EDNS client subnet;
 - the UDP socket pool (its excluded ports default to the web service HTTPS port, 53443);
 - the log folder (`/var/log/technitium/dns`, the default when the config folder is given, as the image does);
-- `blockingType` (`NxDomain` is the default);
 - log retention.
 
 A setting that needs a non-default value goes in the conf, never only in the UI.
