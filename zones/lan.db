@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    32      ; serial
+    33      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -59,3 +59,5 @@ dev-cache-02        IN A 192.168.200.101
 immich              IN A 192.168.150.154
 netgear-proxmox-cluster IN CNAME netgear-proxmox-cluster.network.lan.
 familiar            IN A 192.168.190.129
+rotki               IN A 192.168.230.10
+rotki               IN AAAA 2a02:8010:61d5:230::10
