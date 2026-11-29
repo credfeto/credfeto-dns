@@ -23,6 +23,8 @@ FIRST_LINE = SOA.count("\n") + 2
 DNS_LAN = "dns-06 IN A 192.168.42.106\ndns-06 IN AAAA 2a02:8010:61d5:42::106\n"
 
 
+REPO_ZONES = Path(__file__).resolve().parent.parent.parent / "zones"
+
 check_zone_names = load_script("check-zone-names")
 zone_files = load_zone_files()
 
@@ -39,6 +41,14 @@ def check(**zones):
         zone(name.replace("__", "."), body) for name, body in zones.items()
     ]
     return check_zone_names.check_zones(parsed)
+
+
+def run_main_on(directory):
+    """Run main over a zone directory; returns (code, stdout, stderr)."""
+    stdout = StringIO()
+    stderr = StringIO()
+    code = check_zone_names.main(["--zones", str(directory)], (stdout, stderr))
+    return code, stdout.getvalue(), stderr.getvalue()
 
 
 class MultiLabelTests(TestCase):
@@ -183,6 +193,60 @@ class FlatAliasTests(TestCase):
         self.assertEqual([], errors)
 
 
+class CnameConflictTests(TestCase):
+    """Rule 3: a CNAME name holds one CNAME and nothing else."""
+
+    def test_cname_with_an_address_is_reported(self):
+        """A CNAME next to an A record names the file, line and types."""
+        errors = check(
+            lan="office IN CNAME office.example.\n"
+            "office IN A 192.168.10.4\n"
+        )
+        expected = (
+            f"zones/lan.db:{FIRST_LINE}: office.lan. has A, CNAME; a CNAME "
+            "name holds exactly one CNAME and nothing else"
+        )
+        self.assertEqual([expected], errors)
+
+    def test_two_cnames_are_reported(self):
+        """A name may not have two CNAMEs."""
+        errors = check(
+            lan="office IN CNAME a.example.\noffice IN CNAME b.example.\n"
+        )
+        self.assertEqual(1, len(errors))
+        self.assertIn("office.lan. has CNAME;", errors[0])
+
+    def test_cname_at_the_apex_is_reported(self):
+        """The apex holds the SOA and NS, so it can never be a CNAME."""
+        errors = check(lan="@ IN CNAME example.\n")
+        self.assertEqual(1, len(errors))
+        self.assertIn("lan. has CNAME, NS, SOA;", errors[0])
+
+    def test_reverse_zones_are_checked(self):
+        """Rule 3 applies to reverse zones too."""
+        errors = check(
+            **{"1.168.192.in-addr.arpa": "5 IN CNAME 5.0-63\n5 IN PTR x.\n"}
+        )
+        self.assertEqual(1, len(errors))
+        self.assertIn("has CNAME, PTR;", errors[0])
+
+    def test_lone_cnames_pass(self):
+        """Each CNAME on its own name is fine."""
+        errors = check(
+            lan="office IN CNAME a.example.\nbedroom IN CNAME b.example.\n"
+        )
+        self.assertEqual([], errors)
+
+    def test_flat_alias_is_reported_once(self):
+        """A flat alias rule 2 reports is not reported again by rule 3."""
+        errors = check(
+            lan="dns-06 IN CNAME dns-06.dns.lan.\ndns-06 IN A 192.0.2.1\n",
+            dns__lan=DNS_LAN,
+        )
+        self.assertEqual(1, len(errors))
+        self.assertIn("replace every dns-06.lan. record", errors[0])
+
+
 class MainTests(TestCase):
     """Command line behaviour."""
 
@@ -192,12 +256,7 @@ class MainTests(TestCase):
             for name, body in files.items():
                 text = f"$ORIGIN {name}.\n{SOA}{body}"
                 Path(directory, f"{name}.db").write_text(text, "utf-8")
-            stdout = StringIO()
-            stderr = StringIO()
-            code = check_zone_names.main(
-                ["--zones", directory], (stdout, stderr)
-            )
-        return code, stdout.getvalue(), stderr.getvalue()
+            return run_main_on(directory)
 
     def test_clean_zones_exit_zero(self):
         """A compliant zone directory exits 0 and reports success."""
@@ -220,6 +279,12 @@ class MainTests(TestCase):
         self.assertEqual("", stdout)
         self.assertEqual(2, len(stderr.splitlines()))
         self.assertIn("lan.db:", stderr)
+
+    def test_repository_zones_pass(self):
+        """Every zone in zones/ passes, so sync-zones can import them all."""
+        code, _, stderr = run_main_on(REPO_ZONES)
+        self.assertEqual("", stderr)
+        self.assertEqual(0, code)
 
     def test_missing_directory_exits_non_zero(self):
         """A zones path that is not a directory is an error."""

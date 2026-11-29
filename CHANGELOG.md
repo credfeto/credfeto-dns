@@ -77,6 +77,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Required zone lint: sub-zone names in own zones, flat aliases as CNAMEs, plus named-checkzone
 - Reconcile Technitium server settings from git via sync-zones configure_server (issue #37)
 ### Fixed
+- `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry
 - Query logs self-heal: sync-zones re-applies the Log Exporter config when VictoriaLogs is silent
 - The zone query ACL no longer refuses the trusted Databases VLAN (192.168.130.0/24 and its /64)
 - Egress runs are serialised with a lock, so concurrent timer and sync runs no longer crash
