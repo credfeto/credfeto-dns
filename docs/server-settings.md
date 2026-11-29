@@ -1,10 +1,10 @@
 # Technitium server settings
 
-Each node's Technitium settings come from git. `scripts/server-settings.conf` lists them, `scripts/server-settings` turns the conf into one `/api/settings/set` request, and `scripts/sync-zones --all` sends it on every `./update`.
+Each node's Technitium settings and apps come from git. `scripts/server-settings.conf` lists the settings, `scripts/server-settings` turns the conf into one `/api/settings/set` request, and `scripts/sync-zones --all` sends it on every `./update`. The apps are listed in `scripts/technitium-apps.json` and applied by `scripts/technitium-apps` in the same run (see [Apps](#apps)).
 
 ## Policy
 
-Every setting that differs from Technitium's default is code: it is set through `scripts/server-settings.conf`, not by hand in the web UI. A setting changed only in the UI is either overwritten on the next `./update` (if the conf lists it) or lost when a node is rebuilt (if it does not). The AI-facing version of this rule is in [ai/local/server-settings.instructions.md](../ai/local/server-settings.instructions.md).
+Every setting that differs from Technitium's default is code: it is set through `scripts/server-settings.conf`, not by hand in the web UI. The same goes for apps: every installed app, its version and its config are in `scripts/technitium-apps.json`. A setting changed only in the UI is either overwritten on the next `./update` (if the conf lists it) or lost when a node is rebuilt (if it does not). The AI-facing version of this rule is in [ai/local/server-settings.instructions.md](../ai/local/server-settings.instructions.md).
 
 ## Authority model: overwrite-always
 
@@ -17,7 +17,7 @@ Every setting that differs from Technitium's default is code: it is set through 
 
 Technitium reads the `DNS_SERVER_*` variables in `docker-compose.yml` only when its config files under `/data/technitium/config` do not exist yet. After the first start, changing one of them has no effect. `docker-compose.yml` therefore keeps only:
 
-- what a new node needs before its first `./update`: the admin password, HTTPS on 53443, and the server domain;
+- what a new node needs before its first `./update`: the admin password, HTTPS on 53443, and a server domain. The compose file serves every node, so it sets the generic `dns-server`; the conf replaces it with `dns-NN.markridgwell.com` on the first `./update`;
 - the recursion ACL, so a new node is never an open resolver, even briefly.
 
 The conf sets recursion too, so the conf is still what keeps it right afterwards. The forwarder, blocking and log settings that used to be listed in the compose file were stale: the Cloudflare forwarder there had long been replaced by NextDNS on every node. They now live only in the conf.
@@ -30,7 +30,7 @@ The conf sets recursion too, so the conf is still what keeps it right afterwards
 - A line with no `=`, or with nothing before it, is skipped with a warning.
 - If a key appears twice, the later value wins.
 - Values are URL-encoded when the request is built.
-- `${NAME}` is filled from `scripts/.env`. `NODE_NAME` is the exception: it is the host's short name in upper case (`dns-01` becomes `DNS-01`) and cannot be set in `.env`.
+- `${NAME}` is filled from `scripts/.env`. `NODE_NAME` and `NODE_HOST` are the exceptions: they are the host's short name in upper case (`DNS-01`) and lower case (`dns-01`), and cannot be set in `.env`.
 - A setting whose placeholder has no value is skipped with a warning rather than sent half-built.
 - `forwarders` and `forwarderProtocol` are skipped together. Technitium resets the protocol to `Udp` when it is sent without the forwarder.
 
@@ -50,7 +50,7 @@ Zones are synced from git, so no node should serve or accept zone transfers or N
 ./scripts/sync-zones --dry-run
 ```
 
-This prints the request `configure_server` would send: the URL with the token redacted, then one setting per line. It calls nothing and does not touch the repository. `./scripts/server-settings --dry-run --hostname dns-01` does the same for another node's name.
+This prints the request `configure_server` would send (the URL with the token redacted, then one setting per line), then the apps `configure_apps` would install or remove. It calls nothing and does not touch the repository. `./scripts/server-settings --dry-run --hostname dns-01` does the same for another node's name.
 
 ## Settings audit
 
@@ -58,17 +58,25 @@ This prints the request `configure_server` would send: the URL with the token re
 
 | Setting | Value | Why |
 | --- | --- | --- |
+| `dnsServerDomain` | `${NODE_HOST}.markridgwell.com` | Each node names itself `dns-NN.markridgwell.com` |
+| `ipv6Mode` | `Preferred` | Prefer IPv6 when resolving, per the IPv6-everywhere policy. Sent as `ipv6Mode`, which replaced `preferIPv6=true` |
+| `dnssecValidation` | `false` | The NextDNS upstream validates (default `true`) |
+| `cacheMinimumRecordTtl` | `120` | No record is cached for less than 2 minutes (default `10`) |
+| `enableInMemoryStats` | `true` | Dashboard statistics in memory only, not written to disk (default `false`) |
 | `recursion`, `recursionNetworkACL` | `UseSpecifiedNetworkACL`; private ranges, ULA, link-local and `2a02:8010:61d5::/48` | Recursion for internal clients only, so the node is not an open resolver |
 | `forwarders`, `forwarderProtocol` | `https://dns.nextdns.io/${NEXTDNS_PROFILE_ID}/${NODE_NAME}`, `Https` | NextDNS over DoH, one device path per node. This matches what every node already had, set by hand. |
 | `enableBlocking`, `allowTxtBlockingReport` | `true`, `true` | Blocking on, with a TXT report for blocked names |
 | `blockListUrls` | The two `abp.markridgwell.com` lists | The only lists in use. The hagezi lists were deliberately turned off. |
 | `loggingType` | `File` | Query logging writes through the main log, which drops everything when logging is off |
-| `logQueries` | `true` | Every query is logged on every node (the Log Exporter app ships them to VictoriaLogs) |
+| `logQueries` | `true` | Every query is logged on every node. The Log Exporter app ships them to VictoriaLogs, the only query-log sink |
 | `useLocalTime` | `true` | Log timestamps in local time, as the compose file set before |
 | `webServiceEnableHttp3` | `true` | HTTP/3 for the admin console |
 | `enableDnsOverHttps`, `dnsOverHttpsPort`, `enableDnsOverHttp3` | `true`, `443`, `true` | DNS-over-HTTPS and HTTP/3 |
+| `enableDnsOverHttp` | `false` | No plain-HTTP DoH on port 80; DoH reaches the nodes over HTTPS |
+| `enableDnsOverQuic` | `false` | No DNS-over-QUIC. Pinned (it is the default) so it can't be turned on in the UI and survive |
 | `dnsTlsCertificatePath`, `dnsTlsCertificatePassword` | `cert.pfx`, empty | The self-signed certificate the update script generates; it has no password |
 | `enableDnsOverTcpProxy`, `dnsOverTcpProxyPort`, `dnsReverseProxyNetworkACL` | `true`, `538`, the two proxies | DNS-over-TLS is terminated by Traefik on the proxies and forwarded with PROXY protocol v2 |
+| `enableDnsOverUdpProxy` | `false` | Nothing sends UDP PROXY, so only the TCP listener on 538 is on |
 
 ### Enforced by scripts/server-settings
 
@@ -83,7 +91,7 @@ This prints the request `configure_server` would send: the URL with the token re
 | --- | --- |
 | Zones and their records | `zones/*.db`, imported by `sync-zones` |
 | Per-zone query access | `set_query_access` in `scripts/sync-zones` |
-| The Log Exporter app and its config | `configure_log_exporter` in `scripts/sync-zones`, from `scripts/log-exporter.json` |
+| Apps, their versions and configs | `scripts/technitium-apps.json`, applied by `scripts/technitium-apps` (see [Apps](#apps)) |
 | Admin password, web service HTTPS and port, server domain | `docker-compose.yml` (first run only) |
 
 ### Left at Technitium's defaults
@@ -93,12 +101,30 @@ Everything else, including:
 - cache sizes and serve-stale;
 - QPM limits;
 - EDNS client subnet;
-- DNSSEC validation;
-- the protocol and IPv6 options;
-- statistics;
+- the UDP socket pool (its excluded ports default to the web service HTTPS port, 53443);
+- the log folder (`/var/log/technitium/dns`, the default when the config folder is given, as the image does);
+- `blockingType` (`NxDomain` is the default);
 - log retention.
 
-None of them is known to have been changed on any node. If one ever needs a non-default value, add it to the conf, and do not change it in the UI.
+A setting that needs a non-default value goes in the conf, never only in the UI.
+
+## Apps
+
+`scripts/technitium-apps.json` lists the apps every node must have, the oldest version each may be, its download URL and its config file, plus the apps that must not be installed. `scripts/technitium-apps` runs on every `sync-zones --all`:
+
+- a missing app is installed from its URL, and an older one is updated from it. A newer version is left alone, because Technitium updates its apps by itself;
+- an app with a config file has that file saved as its config on every run, so a change made in the UI is put back;
+- an app under `uninstall` is removed if it is found;
+- any other installed app is reported as a warning and left installed.
+
+| App | Config | Why |
+| --- | --- | --- |
+| Log Exporter | `scripts/log-exporter.json` | Ships every query as syslog to VictoriaLogs on `monitoring.lan`. `sync-zones` re-saves its config when VictoriaLogs has seen nothing from the node for 15 minutes |
+| DNS64 | `scripts/dns64.json` | Synthesises `64:ff9b::/96` AAAA records for IPv4-only names (not RFC 1918), which NAT64 through TAYGA on OPNsense needs |
+| DNS Rebinding Protection | `scripts/dns-rebinding-protection.json` | On, with the app's default private networks and domains |
+| Auto PTR | none | Installed on every node; it has no config |
+| Filter AAAA | `scripts/filter-aaaa.json` | Installed with filtering off (`enableFilterAaaa: false`) |
+| Query Logs (SQL Server) | uninstalled | Query logs go only through the Log Exporter to VictoriaLogs |
 
 ### UI-managed
 

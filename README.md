@@ -101,7 +101,8 @@ docker compose restart dns-server
 | --- | --- |
 | `install` | Installs and enables the systemd timer for zone sync |
 | `update` | Full update: pull, start container, apply firewall rules |
-| `scripts/sync-zones` | Pull latest; import zones changed since the last fully imported commit via API, each one replacing the node's zone exactly. Refreshes the egress table first. If the pulled commits change host config (`update`, `docker-compose.yml`, `scripts/egress`, its units, `scripts/github-egress-ranges`, `scripts/server-settings` or `scripts/server-settings.conf`) that hasn't been applied yet, it runs `./update` instead. `--all` imports every zone and applies the server settings. `--dry-run` prints the server settings request without calling the API. |
+| `scripts/sync-zones` | Pull latest; import zones changed since the last fully imported commit via API, each one replacing the node's zone exactly. Refreshes the egress table first. If the pulled commits change host config (`update`, `docker-compose.yml`, `scripts/egress`, its units, `scripts/github-egress-ranges`, `scripts/server-settings`, `scripts/server-settings.conf`, `scripts/technitium-apps` or its JSON files) that hasn't been applied yet, it runs `./update` instead. `--all` imports every zone and applies the server settings and apps. `--dry-run` prints the server settings request and the app manifest without calling the API. |
+| `scripts/technitium-apps` | Installs, configures and removes the Technitium apps listed in `scripts/technitium-apps.json` (see [Apps](docs/server-settings.md#apps)). Called by `sync-zones --all`. |
 | `scripts/server-settings` | Builds the `/api/settings/set` request from `scripts/server-settings.conf` (see [Server settings](docs/server-settings.md)). Called by `sync-zones --all`; `--dry-run` prints it with the token redacted. |
 | `scripts/egress` | Builds and loads the egress nftables table `inet dns_egress` (installed as `/usr/local/bin/dns-egress`; run by `update`, `sync-zones` and `dns-egress-refresh.timer`). Loads only when the rendered table differs from the loaded one. |
 | `scripts/update-github-egress-ranges` | Regenerates `scripts/github-egress-ranges` from <https://api.github.com/meta>. Run by the `Repo: Update GitHub egress ranges` workflow, not on a DNS node. |
@@ -120,6 +121,7 @@ docker compose restart dns-server
 | `scripts/.env` | API token for zone sync and the NextDNS profile id (not committed) |
 | `scripts/.env.example` | Template for `scripts/.env` |
 | `scripts/server-settings.conf` | Technitium server settings, applied on every `./update` (see [Server settings](docs/server-settings.md)) |
+| `scripts/technitium-apps.json` | Technitium apps and their config files, applied on every `./update` (see [Apps](docs/server-settings.md#apps)) |
 | `zones/` | Version-controlled zone files, mounted into the container |
 | `docker-compose.yml` | Container definition; its `DNS_SERVER_*` variables apply on first run only |
 

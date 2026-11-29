@@ -95,6 +95,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Added the missing reverse zone for `192.168.2.0/24` with PTRs for the four network devices (#46)
 ### Changed
 - `arch-vm-test.lan` moves to Testing VLAN 24 (`192.168.24.177`) with a new reverse zone
+- Remaining non-default Technitium settings and all apps are now code; SQL query-log app removed
 - proxy-01 moved to the DMZ VLAN (`192.168.140.250`), in every proxy zone and its PTRs
 - proxy-02 moved to the DMZ VLAN (`192.168.140.251`), with new DMZ reverse zones for its PTRs
 - linux-cache-01/02.lan moved to LinuxCaches VLAN 21 (`192.168.210.200/201`), PTRs in a new zone
