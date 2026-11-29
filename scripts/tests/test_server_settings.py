@@ -102,6 +102,18 @@ class NodeNameTests(TestCase):
                 self.assertIsNone(server_settings.node_name(hostname))
 
 
+class NodeHostTests(TestCase):
+    """Deriving the lower-case short host name from the hostname."""
+
+    def test_short_name_is_lower_cased(self):
+        """DNS-03.lan becomes dns-03."""
+        self.assertEqual("dns-03", server_settings.node_host("DNS-03.lan"))
+
+    def test_other_hostnames_have_no_host(self):
+        """A hostname that is not dns-NN gives None."""
+        self.assertIsNone(server_settings.node_host("laptop"))
+
+
 class ExpandTests(TestCase):
     """Filling ${NAME} placeholders."""
 
@@ -272,9 +284,11 @@ class MainTests(TestCase):
         )
 
     def test_unknown_hostname_warns_and_ignores_env_node_name(self):
-        """NODE_NAME comes only from the hostname, never from .env."""
-        conf = self.write("s.conf", "forwarders=x/${NODE_NAME}\n")
-        env = self.write(".env", "NODE_NAME=DNS-99\n")
+        """NODE_NAME and NODE_HOST come only from the hostname."""
+        conf = self.write(
+            "s.conf", "forwarders=x/${NODE_NAME}\nd=${NODE_HOST}.x\n"
+        )
+        env = self.write(".env", "NODE_NAME=DNS-99\nNODE_HOST=dns-99\n")
         code, out, err = self.run_main(
             "--conf", conf, "--env", env, "--hostname", "laptop"
         )
@@ -282,6 +296,7 @@ class MainTests(TestCase):
         self.assertEqual(ENFORCED, parse_qsl(out, keep_blank_values=True))
         self.assertIn("hostname laptop is not dns-NN", err)
         self.assertIn("forwarders skipped: NODE_NAME not set", err)
+        self.assertIn("d skipped: NODE_HOST not set", err)
 
     def test_missing_conf_fails(self):
         """An unreadable conf is an error, so nothing is sent."""
@@ -306,6 +321,15 @@ class MainTests(TestCase):
         )
         self.assertEqual("Https", sent["forwarderProtocol"])
         self.assertEqual("true", sent["logQueries"])
+        self.assertEqual("dns-01.markridgwell.com", sent["dnsServerDomain"])
+        self.assertEqual("Preferred", sent["ipv6Mode"])
+        for key in (
+            "enableDnsOverHttp",
+            "enableDnsOverUdpProxy",
+            "enableDnsOverQuic",
+        ):
+            with self.subTest(key=key):
+                self.assertEqual("false", sent[key])
         self.assertEqual("false", sent["zoneTransferAllowedNetworks"])
         self.assertEqual("false", sent["notifyAllowedNetworks"])
 

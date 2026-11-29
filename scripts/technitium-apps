@@ -1,0 +1,268 @@
+#!/usr/bin/env python3
+# pylint: disable=invalid-name
+"""Make a node's Technitium apps match scripts/technitium-apps.json.
+
+Every app under "install" is installed if it is missing and updated
+from its pinned download URL if the node has an older version. A newer
+version is left alone, because Technitium updates its apps by itself.
+An app with a "config" file then has that file saved as its config on
+every run (overwrite-always), so a change made in the web UI is put
+back. Every app under "uninstall" is removed if it is found. Any other
+installed app is reported, never removed.
+
+The API URL and token come from the DNS_API_URL and DNS_API_TOKEN
+environment variables, which sync-zones sets from scripts/.env. A
+failed call is a warning: the rest still runs, and the next run tries
+again. --only NAME limits the run to installing and configuring that
+one app. --dry-run prints the manifest and calls nothing.
+"""
+
+import argparse
+import json
+import os
+import ssl
+import sys
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+DEFAULT_MANIFEST = os.path.join(SCRIPT_DIR, "technitium-apps.json")
+DEFAULT_API_URL = "https://localhost:53443"
+TIMEOUT_SECONDS = 120
+
+
+class ManifestError(Exception):
+    """The manifest cannot be read or is not valid."""
+
+
+class ApiError(Exception):
+    """A Technitium API call failed or returned an error status."""
+
+
+def warn(stream, message):
+    """Write one warning line to the given stream."""
+    stream.write(f"technitium-apps: warning: {message}\n")
+
+
+def version_key(version):
+    """Return a comparable tuple for a dotted version.
+
+    Trailing zero parts are dropped, so 6, 6.0 and 6.0.0 are equal, as
+    Technitium itself reports 6.0.0.0 as 6.0.
+    """
+    parts = [int(part) for part in str(version).strip().split(".")]
+    while parts and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def load_manifest(path):
+    """Return the manifest at path with every config file read in.
+
+    Each "install" entry needs a name, version and url; "config", when
+    given, is a JSON file next to the manifest, and its text is stored
+    under "config_text". Raises ManifestError for anything invalid.
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"cannot read {path}: {error}") from error
+    base = os.path.dirname(path)
+    names = set()
+    for app in manifest.get("install", []):
+        missing = [
+            key for key in ("name", "version", "url") if not app.get(key)
+        ]
+        if missing:
+            raise ManifestError(f"install entry lacks {', '.join(missing)}")
+        version_key(app["version"])
+        if app.get("config"):
+            app["config_text"] = read_config(os.path.join(base, app["config"]))
+        names.add(app["name"])
+    clash = names.intersection(manifest.get("uninstall", []))
+    if clash:
+        raise ManifestError(
+            f"both installed and uninstalled: {', '.join(sorted(clash))}"
+        )
+    return manifest
+
+
+def read_config(path):
+    """Return the text of an app config file, checking it is JSON."""
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            text = handle.read()
+        json.loads(text)
+    except (OSError, ValueError) as error:
+        raise ManifestError(f"bad app config {path}: {error}") from error
+    return text
+
+
+def plan(manifest, installed, only=None):
+    """Return the actions that bring the node in line with the manifest.
+
+    installed maps each installed app's name to its version. Actions are
+    (kind, app) tuples, where kind is install, update, configure,
+    uninstall or report; app is the manifest entry, or the app's name
+    for uninstall and report. With only set, just that app is installed
+    and configured.
+    """
+    actions = []
+    for app in manifest.get("install", []):
+        if only is not None and app["name"] != only:
+            continue
+        current = installed.get(app["name"])
+        if current is None:
+            actions.append(("install", app))
+        elif version_key(current) < version_key(app["version"]):
+            actions.append(("update", app))
+        if "config_text" in app:
+            actions.append(("configure", app))
+    if only is not None:
+        return actions
+    listed = {app["name"] for app in manifest.get("install", [])}
+    for name in manifest.get("uninstall", []):
+        if name in installed:
+            actions.append(("uninstall", name))
+            listed.add(name)
+    for name in sorted(set(installed) - listed):
+        actions.append(("report", name))
+    return actions
+
+
+class Api:
+    """A minimal client for the Technitium HTTP API."""
+
+    def __init__(self, url, token, opener=urlopen):
+        self.url = url.rstrip("/")
+        self.token = token
+        self.opener = opener
+        # The node's own API on localhost uses a self-signed certificate.
+        self.context = ssl.create_default_context()
+        self.context.check_hostname = False
+        self.context.verify_mode = ssl.CERT_NONE
+
+    def call(self, path, **params):
+        """POST params to an API path; return the response object."""
+        body = urlencode(params).encode("utf-8")
+        address = f"{self.url}/api/{path}?{urlencode({'token': self.token})}"
+        try:
+            with self.opener(
+                address,
+                data=body,
+                timeout=TIMEOUT_SECONDS,
+                context=self.context,
+            ) as reply:
+                document = json.load(reply)
+        except (OSError, ValueError) as error:
+            raise ApiError(f"{path}: {error}") from error
+        if document.get("status") != "ok":
+            message = document.get("errorMessage") or document.get("status")
+            raise ApiError(f"{path}: {message}")
+        return document.get("response") or {}
+
+    def installed(self):
+        """Return {name: version} for every installed app."""
+        apps = self.call("apps/list").get("apps", [])
+        return {app["name"]: app.get("version", "0") for app in apps}
+
+
+def apply(api, action, out):
+    """Carry out one planned action against the API."""
+    kind, app = action
+    if kind == "install":
+        out.write(f"technitium-apps: installing {app['name']}...\n")
+        api.call("apps/downloadAndInstall", name=app["name"], url=app["url"])
+    elif kind == "update":
+        out.write(f"technitium-apps: updating {app['name']}...\n")
+        api.call("apps/downloadAndUpdate", name=app["name"], url=app["url"])
+    elif kind == "configure":
+        out.write(f"technitium-apps: configuring {app['name']}...\n")
+        api.call(
+            "apps/config/set", name=app["name"], config=app["config_text"]
+        )
+    elif kind == "uninstall":
+        out.write(f"technitium-apps: uninstalling {app}...\n")
+        api.call("apps/uninstall", name=app)
+
+
+def run(manifest, api, only, streams):
+    """Plan and apply the manifest; warnings never stop the run."""
+    out, err = streams
+    try:
+        installed = api.installed()
+    except ApiError as error:
+        warn(err, f"could not list apps, left unchanged: {error}")
+        return
+    skipped = set()
+    for action in plan(manifest, installed, only):
+        kind, app = action
+        if kind == "report":
+            warn(err, f"{app} is installed but not in the manifest")
+            continue
+        name = app if kind == "uninstall" else app["name"]
+        if name in skipped:
+            continue
+        try:
+            apply(api, action, out)
+        except ApiError as error:
+            warn(err, f"{kind} {name} failed: {error}")
+            skipped.add(name)
+
+
+def dry_run_text(manifest, only):
+    """Return the manifest as readable text."""
+    lines = []
+    for app in manifest.get("install", []):
+        if only is not None and app["name"] != only:
+            continue
+        config = app.get("config") or "no config"
+        lines.append(f"install {app['name']} >= {app['version']} ({config})")
+    if only is None:
+        lines.extend(
+            f"uninstall {name}" for name in manifest.get("uninstall", [])
+        )
+    return "".join(f"{line}\n" for line in lines)
+
+
+def build_parser():
+    """Return the command line parser."""
+    parser = argparse.ArgumentParser(
+        prog="technitium-apps",
+        description="Install, configure and remove Technitium apps.",
+    )
+    parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
+    parser.add_argument("--only", default=None)
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main(argv=None, streams=None, environ=None, opener=urlopen):
+    """Apply the manifest; return 0, or 1 if it cannot be used.
+
+    streams is an optional (out, err) pair and environ an optional
+    mapping in place of os.environ, both for tests.
+    """
+    out, err = streams or (sys.stdout, sys.stderr)
+    environ = os.environ if environ is None else environ
+    args = build_parser().parse_args(argv)
+    try:
+        manifest = load_manifest(args.manifest)
+    except ManifestError as error:
+        err.write(f"technitium-apps: {error}\n")
+        return 1
+    if args.dry_run:
+        out.write(dry_run_text(manifest, args.only))
+        return 0
+    token = environ.get("DNS_API_TOKEN")
+    if not token:
+        err.write("technitium-apps: DNS_API_TOKEN not set\n")
+        return 1
+    url = environ.get("DNS_API_URL") or DEFAULT_API_URL
+    run(manifest, Api(url, token, opener), args.only, (out, err))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

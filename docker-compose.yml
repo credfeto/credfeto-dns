@@ -24,6 +24,9 @@ services:
     # live in scripts/server-settings.conf and are applied by ./update
     # (see docs/server-settings.md). The recursion ACL is kept here so a
     # fresh server is not an open resolver before its first ./update.
+    # DNS_SERVER_DOMAIN stays a generic name because one compose file
+    # serves every node; the conf sets dns-NN.markridgwell.com on the
+    # first ./update.
     environment:
       - DNS_SERVER_DOMAIN=dns-server
       - DNS_SERVER_ADMIN_PASSWORD=${DNS_ADMIN_PASSWORD}
