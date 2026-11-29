@@ -70,6 +70,7 @@ This prints the request `configure_server` would send (the URL with the token re
 | `blockListUrls` | The two `abp.markridgwell.com` lists | The only lists in use. The hagezi lists were deliberately turned off. |
 | `loggingType` | `File` | Query logging writes through the main log, which drops everything when logging is off |
 | `logQueries` | `true` | Every query is logged on every node. The Log Exporter app ships them to VictoriaLogs, the only query-log sink |
+| `maxLogFileDays` | `7` | Local log files are only the Log Exporter feed; VictoriaLogs keeps 30 days. 365 days (~25 MB/day) would fill the root disk |
 | `useLocalTime` | `true` | Log timestamps in local time, as the compose file set before |
 | `webServiceEnableHttp3` | `true` | HTTP/3 for the admin console |
 | `enableDnsOverHttps`, `dnsOverHttpsPort`, `enableDnsOverHttp3` | `true`, `443`, `true` | DNS-over-HTTPS and HTTP/3 |
