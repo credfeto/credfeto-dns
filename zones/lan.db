@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    33      ; serial
+    34      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -61,3 +61,15 @@ netgear-proxmox-cluster IN CNAME netgear-proxmox-cluster.network.lan.
 familiar            IN A 192.168.190.129
 rotki               IN A 192.168.230.10
 rotki               IN AAAA 2a02:8010:61d5:230::10
+dhcp-01             IN A 192.168.150.61
+dhcp-02             IN A 192.168.150.62
+dhcp-03             IN A 192.168.150.63
+dhcp-04             IN A 192.168.150.64
+dhcp-05             IN A 192.168.150.65
+dhcp-06             IN A 192.168.150.66
+dhcp-01-iot         IN A 192.168.34.246
+dhcp-02-iot         IN A 192.168.34.247
+dhcp-03-iot         IN A 192.168.34.248
+dhcp-04-iot         IN A 192.168.34.249
+dhcp-05-iot         IN A 192.168.34.250
+dhcp-06-iot         IN A 192.168.34.251
