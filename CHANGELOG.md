@@ -79,6 +79,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - DNS zone for edge-familiar.markridgwell.com, Familiar's inbound webhook entry point on the proxies
 - Required zone lint: sub-zone names in own zones, flat aliases as CNAMEs, plus named-checkzone
 - Reconcile Technitium server settings from git via sync-zones configure_server (issue #37)
+- `dhcp-01`..`dhcp-06.lan` Kea DHCP servers, plus `dhcp-0N-iot` IoT-leg names, with PTRs
 ### Fixed
 - `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry
 - Query logs self-heal: sync-zones re-applies the Log Exporter config when VictoriaLogs is silent
