@@ -57,11 +57,17 @@ PROXIES = [
 ]
 # download.technitium.com: Technitium's update check and DNS-app downloads.
 TECHNITIUM = ["206.189.140.177", "2400:6180:100:d0::b3c:c001"]
-# NextDNS (be6f94), the sole forwarder, over DoH. The IPv6 addresses are
-# steering.nextdns.io's AAAA answers (dns.nextdns.io is a CNAME to it).
+# NextDNS (be6f94), the sole forwarder, over DoH. A static fallback only:
+# its anycast addresses move, so the "nextdns" and "nextdnssteer" sets in
+# DOMAINS follow dns.nextdns.io and steering.nextdns.io on every run (#83).
+# The IPv6 addresses are steering.nextdns.io's AAAA answers (dns.nextdns.io
+# is a CNAME to it); 37.252.230.153 and 45.142.244.191 are its A answers
+# on 2 Dec 2026.
 NEXTDNS = [
     "45.90.28.0/24",
     "45.90.30.0/24",
+    "37.252.230.153",
+    "45.142.244.191",
     "2a0f:3b03:100:2:5054:ff:fe90:4a77",
     "2a00:11c0:8:4::9",
 ]
@@ -82,6 +88,8 @@ DOMAINS = {
     "chaotic": "cdn-mirror.chaotic.cx",
     "pkgstats": "pkgstats.archlinux.de",
     "archwkd": "openpgpkey.archlinux.org",
+    "nextdns": "dns.nextdns.io",
+    "nextdnssteer": "steering.nextdns.io",
 }
 # Published ranges, shipped in the repo and regenerated daily by the
 # "Repo: Update GitHub egress ranges" workflow. slug -> file in RANGES_DIR.
@@ -89,7 +97,15 @@ RANGES = {
     "ghnet": "github-egress-ranges",
 }
 
-HTTPS_SETS = ["github", "ghnet", "chaotic", "pkgstats", "archwkd"]
+HTTPS_SETS = [
+    "github",
+    "ghnet",
+    "chaotic",
+    "pkgstats",
+    "archwkd",
+    "nextdns",
+    "nextdnssteer",
+]
 
 NAT64 = ipaddress.ip_network("64:ff9b::/96")
 

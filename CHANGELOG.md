@@ -81,6 +81,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Reconcile Technitium server settings from git via sync-zones configure_server (issue #37)
 - `dhcp-01`..`dhcp-06.lan` Kea DHCP servers, plus `dhcp-0N-iot` IoT-leg names, with PTRs
 ### Fixed
+- Egress allows NextDNS by name (dns/steering.nextdns.io), so IPv4 fallback to it works - #83
 - `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry
 - Query logs self-heal: sync-zones re-applies the Log Exporter config when VictoriaLogs is silent
 - The zone query ACL no longer refuses the trusted Databases VLAN (192.168.130.0/24 and its /64)
