@@ -296,5 +296,37 @@ class MainTests(TestCase):
         self.assertIn("no such directory", stderr.getvalue())
 
 
+class EmptyZoneTests(TestCase):
+    """Rule 4: a sink zone holds only its apex SOA and NS."""
+
+    def test_empty_internal_zone_is_fine(self):
+        """SOA and NS alone pass."""
+        self.assertEqual(check(internal=""), [])
+
+    def test_record_in_internal_zone_is_reported(self):
+        """Any other record names the file, line and rule."""
+        errors = check(internal="printer IN A 192.168.66.10\n")
+        self.assertEqual(len(errors), 1)
+        self.assertIn(f"zones/internal.db:{FIRST_LINE}", errors[0])
+        self.assertIn("must stay empty", errors[0])
+
+    def test_extra_apex_record_is_reported(self):
+        """A non-SOA/NS record at the apex is reported too."""
+        errors = check(internal="@ IN TXT \"x\"\n")
+        self.assertEqual(len(errors), 1)
+
+    def test_other_zones_may_hold_records(self):
+        """Only the sink zones are restricted."""
+        self.assertEqual(check(dns__lan=DNS_LAN), [])
+
+    def test_repository_internal_zone_is_empty(self):
+        """The committed zones/internal.db passes the rule."""
+        path = REPO_ZONES / "internal.db"
+        parsed = zone_files.parse_zone(
+            "internal", path.read_text(encoding="utf-8"), "zones/internal.db"
+        )
+        self.assertEqual(check_zone_names.empty_zone_errors([parsed]), [])
+
+
 if __name__ == "__main__":
     main()

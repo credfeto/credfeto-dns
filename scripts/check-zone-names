@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if a zone holds a name that belongs in a sub-zone.
 
-Three rules:
+Four rules:
 
 1. A forward zone's owner names are single labels below the zone. A name
    such as nas-01.storage in lan. belongs in its own zone (storage.lan.).
@@ -11,6 +11,10 @@ Three rules:
 3. A name with a CNAME has exactly one CNAME and no other records. That
    is what lets scripts/sync-zones import each file into an emptied zone
    (Technitium refuses a CNAME next to any other record).
+4. A sink zone (EMPTY_ZONES, e.g. internal.) holds only its SOA and NS
+   records at the apex. It exists so the local servers answer NXDOMAIN
+   for every name under it instead of forwarding them upstream; any
+   record in it would answer instead.
 """
 
 # The executable name uses kebab-case like the other scripts/ entry points.
@@ -21,6 +25,9 @@ from argparse import ArgumentParser
 from zone_files import is_reverse_zone, run_check
 
 ADDRESS_TYPES = frozenset({"A", "AAAA"})
+# Zones that must hold nothing but their apex SOA and NS (rule 4).
+EMPTY_ZONES = frozenset({"internal"})
+EMPTY_ZONE_TYPES = frozenset({"SOA", "NS"})
 NAME = "check-zone-names"
 
 
@@ -161,6 +168,25 @@ def cname_conflict_errors(zones):
     return errors
 
 
+def empty_zone_errors(zones):
+    """Report any record in a sink zone other than the apex SOA and NS."""
+    errors = []
+    for zone in zones:
+        name = zone.name.rstrip(".")
+        if name not in EMPTY_ZONES:
+            continue
+        for record in zone.records:
+            at_apex = record.owner.rstrip(".") == name
+            if at_apex and record.rtype in EMPTY_ZONE_TYPES:
+                continue
+            errors.append(
+                f"{location(zone, record)}: {record.owner} {record.rtype} "
+                f"in {name}.: this zone must stay empty (SOA and NS only) "
+                f"so every name under it gets NXDOMAIN locally"
+            )
+    return errors
+
+
 def error_location(error):
     """The file:line prefix of an error message."""
     return error.split(": ", 1)[0]
@@ -179,7 +205,12 @@ def check_zones(zones):
         for error in cname_conflict_errors(zones)
         if error_location(error) not in reported
     ]
-    return multi_label_errors(zones) + aliases + conflicts
+    return (
+        multi_label_errors(zones)
+        + aliases
+        + conflicts
+        + empty_zone_errors(zones)
+    )
 
 
 def main(argv=None, streams=None):
@@ -188,7 +219,8 @@ def main(argv=None, streams=None):
         "Check that every forward-zone owner is a single label (sub-zone "
         "names live in their own zone), that a parent-zone name for a "
         "sub-zone host is only a CNAME to the sub-zone name, and that a "
-        "CNAME name holds nothing else."
+        "CNAME name holds nothing else, and that sink zones such as "
+        "internal. hold only SOA and NS."
     )
     parser = ArgumentParser(prog=NAME, description=description)
     success = "every name is in its own zone"
