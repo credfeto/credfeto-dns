@@ -18,7 +18,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
-- `iot.lan` zone for the IoT VLAN (dhcp-0N-iot); the flat lan names become CNAMEs (#61)
+- `iot.lan` zone for the IoT VLAN: dhcp-0N.iot.lan, replacing the flat dhcp-0N-iot.lan names (#61)
+- `servers.lan` zone: dhcp-0N.servers.lan, replacing the flat dhcp-0N.lan names (#61)
 - `rotki.lan` (Finance VLAN 23) with IPv4/IPv6 PTRs, and internal `rotki.markridgwell.com`
 - New `storage.lan` zone: `nas-01`/`nas-02` (Storage VLAN 22, `192.168.220.17/18`) with PTRs
 - DNS query logs go to VictoriaLogs via the Technitium Log Exporter app over syslog on 514/udp

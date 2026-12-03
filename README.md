@@ -143,6 +143,7 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `dns.lan.db` | Primary | DNS server hostnames |
 | `storage.lan.db` | Primary | Storage VLAN hosts (NASes) |
 | `iot.lan.db` | Primary | IoT VLAN hosts (VLAN 5, 192.168.34.0/24) |
+| `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
 | `proxy.markridgwell.com.db` | Primary | A/AAAA records → `192.168.140.250` (proxy-01) and `192.168.140.251` (proxy-02), plus `01.`/`02.` sub-records pinned to each individually |
 | `network.lan.db` | Primary | Network device hostnames (firewall, switches, access points) |
 | `orchestrator.lan.db` | Primary | Orchestrator hosts |

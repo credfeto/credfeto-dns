@@ -9,9 +9,9 @@ $TTL 3600
 )
 @ IN NS dns-server.
 
-dhcp-01-iot IN A 192.168.34.246
-dhcp-02-iot IN A 192.168.34.247
-dhcp-03-iot IN A 192.168.34.248
-dhcp-04-iot IN A 192.168.34.249
-dhcp-05-iot IN A 192.168.34.250
-dhcp-06-iot IN A 192.168.34.251
+dhcp-01 IN A 192.168.34.246
+dhcp-02 IN A 192.168.34.247
+dhcp-03 IN A 192.168.34.248
+dhcp-04 IN A 192.168.34.249
+dhcp-05 IN A 192.168.34.250
+dhcp-06 IN A 192.168.34.251
