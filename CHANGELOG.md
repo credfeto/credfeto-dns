@@ -18,6 +18,8 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
+- `iot.lan` zone for the IoT VLAN: dhcp-0N.iot.lan, replacing the flat dhcp-0N-iot.lan names (#61)
+- `servers.lan` zone: dhcp-0N.servers.lan, replacing the flat dhcp-0N.lan names (#61)
 - `rotki.lan` (Finance VLAN 23) with IPv4/IPv6 PTRs, and internal `rotki.markridgwell.com`
 - New `storage.lan` zone: `nas-01`/`nas-02` (Storage VLAN 22, `192.168.220.17/18`) with PTRs
 - DNS query logs go to VictoriaLogs via the Technitium Log Exporter app over syslog on 514/udp
@@ -60,10 +62,10 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Added `ap-bedroom.network.lan` (`192.168.10.8`), the Zyxel-Bedroom mesh access point
 - Added `ap-stairs.network.lan` (`192.168.10.6`), the Zyxel-Stairs mesh access point
 - Added `ap-garden.network.lan` (`192.168.10.9`), the Zyxel-Garden mesh access point
-- Added `ap-office.lan` (`192.168.10.7`) to `zones/lan.db` - Zyxel-Office wireless mesh access point.
+- Added `ap-office.lan` (`192.168.10.7`) to `zones/lan.db` - Zyxel-Office mesh AP.
 - Added `ap-bedroom.lan` (`192.168.10.8`) to `zones/lan.db`, the Zyxel-Bedroom access point
-- Added `ap-stairs.lan` (`192.168.10.6`) to `zones/lan.db` - Zyxel-Stairs wireless mesh access point.
-- Added `ap-garden.lan` (`192.168.10.9`) to `zones/lan.db` - Zyxel-Garden wireless mesh access point.
+- Added `ap-stairs.lan` (`192.168.10.6`) to `zones/lan.db` - Zyxel-Stairs mesh AP.
+- Added `ap-garden.lan` (`192.168.10.9`) to `zones/lan.db` - Zyxel-Garden mesh AP.
 - Added `netgear-proxmox-cluster` (`192.168.10.10`), the Proxmox cluster's main switch
 - DNS server egress lockdown (firewalld dns-egress policy, inert unless DNS_EGRESS_ENFORCE)
 - Added second proxy node proxy-02.lan (192.168.150.251); renamed proxy.lan to proxy-01.lan
