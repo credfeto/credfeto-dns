@@ -1,0 +1,17 @@
+; internal. is OPNsense's system domain: clients append it as a search
+; domain (radvd's fallback, dnsmasq option 15), so names like
+; printer.internal reach the DNS servers. This zone makes the local servers
+; authoritative for it, so every such name gets an authoritative NXDOMAIN
+; here instead of being forwarded to the upstream resolver (a leak of
+; internal names). It MUST stay empty: SOA and NS only, never any other
+; record (scripts/check-zone-names rule 4 enforces this).
+$ORIGIN internal.
+$TTL 3600
+@ IN SOA dns-server. admin. (
+    1       ; serial
+    900     ; refresh
+    300     ; retry
+    604800  ; expire
+    300     ; minimum TTL
+)
+@ IN NS dns-server.

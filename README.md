@@ -144,6 +144,7 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `storage.lan.db` | Primary | Storage VLAN hosts (NASes) |
 | `iot.lan.db` | Primary | IoT VLAN hosts (VLAN 5, 192.168.34.0/24) |
 | `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
+| `internal.db` | Primary | **Must stay empty** (SOA and NS only). OPNsense's system domain: clients append `internal` as a search domain, so this sink zone makes every `*.internal` name an authoritative NXDOMAIN locally instead of leaking upstream. Open to every VLAN (not `*.lan`) |
 | `proxy.markridgwell.com.db` | Primary | A/AAAA records → `192.168.140.250` (proxy-01) and `192.168.140.251` (proxy-02), plus `01.`/`02.` sub-records pinned to each individually |
 | `network.lan.db` | Primary | Network device hostnames (firewall, switches, access points) |
 | `orchestrator.lan.db` | Primary | Orchestrator hosts |
@@ -177,10 +178,12 @@ Both scripts accept `--zones DIR` to work on a directory other than `zones/`. `c
 
 ### Zone name rules
 
-`scripts/check-zone-names` enforces two rules over every forward zone in `zones/`:
+`scripts/check-zone-names` enforces these rules over every forward zone in `zones/`:
 
 1. **One label per name.** An owner name is a single label below its zone. A dotted name such as `nas-01.storage` in `lan.db` belongs in its own zone file (`zones/storage.lan.db`, as `nas-01`), whether or not that file exists yet. Leading `_` labels (`_sip._tcp`, `_acme-challenge.www`) don't count. Reverse (`.arpa`) zones are exempt.
 2. **Flat aliases are CNAMEs.** When a host has A/AAAA records in a sub-zone, a name for it in the parent zone must be exactly one CNAME to the full sub-zone name and nothing else. For `dns-06.dns.lan`, `lan.db` holds only `dns-06 IN CNAME dns-06.dns.lan.`. PTR records point at the sub-zone name.
+3. **A CNAME name holds nothing else**, so each file imports into an emptied zone.
+4. **Sink zones stay empty.** `internal.db` holds only its SOA and NS records. Any other record would answer for a name that must get NXDOMAIN.
 
 Each error names the file, the line and the fix. Run it, with the other zone checks, before pushing a zone change:
 
