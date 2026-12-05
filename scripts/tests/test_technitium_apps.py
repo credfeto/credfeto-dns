@@ -1,6 +1,7 @@
 """Tests for scripts/technitium-apps."""
 
 import json
+import re
 import shutil
 import tempfile
 from io import BytesIO, StringIO
@@ -182,6 +183,7 @@ class LoadManifestTests(TestCase):
         names = [entry["name"] for entry in loaded["install"]]
         self.assertIn("Log Exporter", names)
         self.assertIn("DNS64", names)
+        self.assertIn("Advanced Blocking", names)
         self.assertIn("Query Logs (SQL Server)", loaded["uninstall"])
         for entry in loaded["install"]:
             with self.subTest(app=entry["name"]):
@@ -233,6 +235,85 @@ class RunTests(TestCase):
             [path for path, _ in api.calls],
         )
         self.assertIn("install New failed", err)
+
+    def test_fresh_install_with_failed_config_is_undone(self):
+        """A just-installed app whose config fails is uninstalled again."""
+        api = FakeApi(fail=["apps/config/set"])
+        entry = app("New", config_text="{}")
+        _, err = self.run_apps({"install": [entry, app("Next")]}, api)
+        self.assertEqual(
+            [
+                "apps/downloadAndInstall",
+                "apps/config/set",
+                "apps/uninstall",
+                "apps/downloadAndInstall",
+            ],
+            [path for path, _ in api.calls],
+        )
+        self.assertEqual({"name": "New"}, api.calls[2][1])
+        self.assertIn("configure New failed", err)
+        self.assertIn(
+            "New was installed but its config could not be saved", err
+        )
+
+    def test_failed_undo_warns_that_defaults_are_live(self):
+        """If the undo fails too, the warning says the defaults are live."""
+        api = FakeApi(fail=["apps/config/set", "apps/uninstall"])
+        _, err = self.run_apps(
+            {"install": [app("New", config_text="{}")]}, api
+        )
+        self.assertIn("could not be uninstalled again", err)
+        self.assertIn("default config", err)
+
+    def test_existing_app_with_failed_config_is_kept(self):
+        """An app that was already installed is never removed."""
+        api = FakeApi({"Old": "1.0"}, fail=["apps/config/set"])
+        _, err = self.run_apps(
+            {"install": [app("Old", config_text="{}")]}, api
+        )
+        self.assertEqual(
+            ["apps/config/set"], [path for path, _ in api.calls]
+        )
+        self.assertIn("configure Old failed", err)
+
+    def test_repository_advanced_blocking_config(self):
+        """Only the Media networks are grouped, and its regexes compile."""
+        loaded = apps.load_manifest(str(REPO_MANIFEST))
+        entry = next(
+            e for e in loaded["install"] if e["name"] == "Advanced Blocking"
+        )
+        config = json.loads(entry["config_text"])
+        self.assertEqual(
+            {"192.168.15.0/24", "2a02:8010:61d5:15::/64"},
+            set(config["networkGroupMap"]),
+        )
+        self.assertEqual({}, config["localEndPointGroupMap"])
+        (group,) = config["groups"]
+        self.assertTrue(group["blockAsNxDomain"])
+        patterns = [re.compile(p) for p in group["blockedRegex"]]
+        blocked = [
+            "live-blue-irdeto-ms.netskrt.content.itv.com",
+            "dar-live-red-v2l-ms.fastly.content.itv.com",
+            "nownext.oasvc.itv.com",
+            "olsp.live.dash.c4assets.com",
+            "00f5f8579b5d647e0e619d3493705510.channel5.com",
+            "display.ravm.tv",
+        ]
+        allowed = [
+            "vod-blue-irdeto-cw.netskrt.content.itv.com",
+            "magni.itv.com",
+            "cf.jos.c4assets.com",
+            "ic.c4assets.com",
+            "akadash0.akamaized.net",
+            "cassie-auth.channel5.com",
+            "api.roku.com",
+        ]
+        for name in blocked:
+            with self.subTest(blocked=name):
+                self.assertTrue(any(p.search(name) for p in patterns))
+        for name in allowed:
+            with self.subTest(allowed=name):
+                self.assertFalse(any(p.search(name) for p in patterns))
 
     def test_list_failure_changes_nothing(self):
         """If the apps cannot be listed, nothing else is called."""

@@ -1,0 +1,35 @@
+{
+  "enableBlocking": true,
+  "blockingAnswerTtl": 30,
+  "blockListUrlUpdateIntervalHours": 24,
+  "blockListUrlUpdateIntervalMinutes": 0,
+  "localEndPointGroupMap": {},
+  "networkGroupMap": {
+    "192.168.15.0/24": "media",
+    "2a02:8010:61d5:15::/64": "media"
+  },
+  "groups": [
+    {
+      "name": "media",
+      "enableBlocking": true,
+      "allowTxtBlockingReport": true,
+      "blockAsNxDomain": true,
+      "blockingAddresses": [],
+      "allowed": [],
+      "blocked": [],
+      "allowListUrls": [],
+      "blockListUrls": [],
+      "allowedRegex": [],
+      "blockedRegex": [
+        "(^|-)live-[^.]*\\.([a-z0-9-]+\\.)?content\\.itv\\.com$",
+        "^nownext\\.oasvc\\.itv\\.com$",
+        "(^|\\.)live\\.([a-z0-9-]+\\.)*c4assets\\.com$",
+        "^[0-9a-f]{32}\\.channel5\\.com$",
+        "(^|\\.)ravm\\.tv$"
+      ],
+      "regexAllowListUrls": [],
+      "regexBlockListUrls": [],
+      "adblockListUrls": []
+    }
+  ]
+}

@@ -10,6 +10,12 @@ every run (overwrite-always), so a change made in the web UI is put
 back. Every app under "uninstall" is removed if it is found. Any other
 installed app is reported, never removed.
 
+An app installed in this run whose config then fails to save is
+uninstalled again, with a warning: an app's default config can act on
+every client (Advanced Blocking blocks ads for every network by
+default), so a half-applied install must not stay live until the next
+run.
+
 The API URL and token come from the DNS_API_URL and DNS_API_TOKEN
 environment variables, which sync-zones sets from scripts/.env. A
 failed call is a warning: the rest still runs, and the next run tries
@@ -196,6 +202,7 @@ def run(manifest, api, only, streams):
         warn(err, f"could not list apps, left unchanged: {error}")
         return
     skipped = set()
+    fresh = set()
     for action in plan(manifest, installed, only):
         kind, app = action
         if kind == "report":
@@ -209,6 +216,29 @@ def run(manifest, api, only, streams):
         except ApiError as error:
             warn(err, f"{kind} {name} failed: {error}")
             skipped.add(name)
+            if kind == "configure" and name in fresh:
+                undo_install(api, name, err)
+            continue
+        if kind == "install":
+            fresh.add(name)
+
+
+def undo_install(api, name, err):
+    """Uninstall an app this run installed but could not configure."""
+    try:
+        api.call("apps/uninstall", name=name)
+    except ApiError as error:
+        warn(
+            err,
+            f"{name} was installed but not configured, and could not be "
+            f"uninstalled again: {error}; it runs with its default config",
+        )
+        return
+    warn(
+        err,
+        f"{name} was installed but its config could not be saved, so it "
+        "was uninstalled again; the next run retries",
+    )
 
 
 def dry_run_text(manifest, only):
