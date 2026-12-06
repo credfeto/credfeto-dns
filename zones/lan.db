@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    36      ; serial
+    37      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -13,9 +13,11 @@ firewall            IN A 192.168.10.1
 stairs-01           IN CNAME stairs-01.network.lan.
 stairs-02           IN CNAME stairs-02.network.lan.
 office              IN CNAME office.network.lan.
-bedroom             IN CNAME bedroom.network.lan.
+markbedroom         IN CNAME markbedroom.network.lan.
+bedroom             IN CNAME markbedroom.network.lan.
 ap-office           IN CNAME ap-office.network.lan.
-ap-bedroom          IN CNAME ap-bedroom.network.lan.
+ap-markbedroom      IN CNAME ap-markbedroom.network.lan.
+ap-bedroom          IN CNAME ap-markbedroom.network.lan.
 ap-stairs           IN CNAME ap-stairs.network.lan.
 ap-garden           IN CNAME ap-garden.network.lan.
 dns-01              IN CNAME dns-01.dns.lan.

@@ -1,7 +1,7 @@
 $ORIGIN network.lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    5       ; serial
+    6       ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -24,14 +24,20 @@ office     IN A 192.168.2.4
 office-main  IN A 192.168.10.4
 office-5g     IN A 192.168.2.4
 
-bedroom    IN A 192.168.10.5
-bedroom    IN A 192.168.2.5
-bedroom-main    IN A 192.168.10.5
-bedroom-5g    IN A 192.168.2.5
+markbedroom    IN A 192.168.10.5
+markbedroom    IN A 192.168.2.5
+markbedroom-main    IN A 192.168.10.5
+markbedroom-5g    IN A 192.168.2.5
+
+; Old names for Mark's bedroom, kept until nothing looks them up.
+bedroom    IN CNAME markbedroom
+bedroom-main    IN CNAME markbedroom-main
+bedroom-5g    IN CNAME markbedroom-5g
 
 
 ap-office  IN A 192.168.10.7
-ap-bedroom IN A 192.168.10.8
+ap-markbedroom IN A 192.168.10.8
+ap-bedroom IN CNAME ap-markbedroom
 ap-stairs  IN A 192.168.10.6
 ap-garden  IN A 192.168.10.9
 
