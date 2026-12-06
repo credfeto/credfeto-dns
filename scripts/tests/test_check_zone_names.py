@@ -170,6 +170,25 @@ class FlatAliasTests(TestCase):
         self.assertEqual(1, len(errors))
         self.assertIn("dns-06.lan. has CNAME, TXT", errors[0])
 
+    def test_renamed_host_keeps_old_names_as_cnames(self):
+        """Old names may alias a renamed sub-zone host in both zones."""
+        errors = check(
+            lan="markbedroom IN CNAME markbedroom.network.lan.\n"
+            "bedroom IN CNAME markbedroom.network.lan.\n",
+            network__lan="markbedroom IN A 192.168.10.5\n"
+            "bedroom IN CNAME markbedroom\n",
+        )
+        self.assertEqual([], errors)
+
+    def test_flat_cname_to_an_in_zone_cname_passes(self):
+        """A flat CNAME to a sub-zone CNAME is not a host to check."""
+        errors = check(
+            lan="bedroom IN CNAME bedroom.network.lan.\n",
+            network__lan="markbedroom IN A 192.168.10.5\n"
+            "bedroom IN CNAME markbedroom\n",
+        )
+        self.assertEqual([], errors)
+
     def test_names_only_in_one_zone_pass(self):
         """Hosts only in the parent or only in the sub-zone are fine."""
         errors = check(lan="firewall IN A 192.168.10.1\n", dns__lan=DNS_LAN)
