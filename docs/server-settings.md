@@ -116,16 +116,36 @@ A setting that needs a non-default value goes in the conf, never only in the UI.
 - a missing app is installed from its URL, and an older one is updated from it. A newer version is left alone, because Technitium updates its apps by itself;
 - an app with a config file has that file saved as its config on every run, so a change made in the UI is put back;
 - an app under `uninstall` is removed if it is found;
-- any other installed app is reported as a warning and left installed.
+- any other installed app is reported as a warning and left installed;
+- an app installed in this run whose config then fails to save is uninstalled again, with a warning, so its default config never stays live.
 
 | App | Config | Why |
 | --- | --- | --- |
 | Log Exporter | `scripts/log-exporter.json` | Ships every query as syslog to VictoriaLogs on `monitoring.lan`. `sync-zones` re-saves its config when VictoriaLogs has seen nothing from the node for 15 minutes |
 | DNS64 | `scripts/dns64.json` | Synthesises `64:ff9b::/96` AAAA records for IPv4-only names (not RFC 1918), which NAT64 through TAYGA on OPNsense needs |
 | DNS Rebinding Protection | `scripts/dns-rebinding-protection.json` | On, with the app's default private networks and domains |
+| Advanced Blocking | `scripts/advanced-blocking.json` | Media VLAN only: blocks live TV and Roku ads, keeps on-demand (see [Media VLAN blocking](#media-vlan-blocking)) |
 | Auto PTR | uninstalled | Unused: no zone has an `APP` record, and every PTR is in the reverse zones in git |
 | Filter AAAA | uninstalled | Unused: it was installed with filtering off |
 | Query Logs (SQL Server) | uninstalled | Query logs go only through the Log Exporter to VictoriaLogs |
+
+### Media VLAN blocking
+
+The Advanced Blocking app lets the Media VLAN (VLAN 15: the TVs and Rokus) watch on-demand TV but not live TV. Live and on-demand use different hostnames for ITV, Channel 4 and Channel 5, but often the same CDN addresses, and all of it is HTTPS, so a DNS block is the only clean way to separate them. The rules were found on 2026-12-05 by testing each UK broadcaster app on a Roku while capturing its DNS lookups.
+
+| Rule | Blocks | Leaves working |
+| --- | --- | --- |
+| `(^\|-)live-[^.]*\.([a-z0-9-]+\.)?content\.itv\.com$` | ITV live streams (`live-blue-irdeto-ms.netskrt.content.itv.com`, `dar-live-red-v2l-ms.fastly.content.itv.com`) | ITV on-demand (`vod-*.content.itv.com`, `magni.itv.com`) |
+| `^nownext\.oasvc\.itv\.com$` | ITV "now/next" live guide (the app shows an error page) | The rest of the ITV app |
+| `(^\|\.)live\.([a-z0-9-]+\.)*c4assets\.com$` | Channel 4 live (`olsp.live.dash.c4assets.com`) | C4 on-demand (`cf.jos.c4assets.com`, `ic.c4assets.com`) |
+| `^[0-9a-f]{32}\.channel5\.com$` | Channel 5 live (`00f5f8579b5d647e0e619d3493705510.channel5.com`, the same name for every C5 channel) | C5 on-demand (`akadash0.akamaized.net`) and `cassie-auth.channel5.com` |
+| `(^\|\.)ravm\.tv$` | Roku ads and sponsored tiles (`display.ravm.tv`) | The Roku home screen |
+
+- Only the Media networks are in `networkGroupMap`. Every other network has no group, so it is unaffected. Add VLANs there, never `0.0.0.0/0`.
+- `blockAsNxDomain` is true, so apps fail fast instead of hanging.
+- A DNS block doesn't cut an open connection. A stream already playing carries on until the app is restarted, so test after an app restart.
+- Roku's "Top picks for me" home row can't be removed by DNS: blocking `navigation.sr.roku.com`, `api2.sr.roku.com` and `images.sr.roku.com` changed nothing (it comes with `api.roku.com`), so don't add those.
+- iPlayer needs nothing here: `bbc.co.uk` and `bbci.co.uk` already return NXDOMAIN house-wide from upstream.
 
 ### UI-managed
 
