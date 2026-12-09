@@ -16,10 +16,13 @@ place. firewalld keeps the base zones (the inbound DNS, DoH and admin rules
 that ../update adds) and never sees this table.
 
 Runs as root from dns-egress-refresh.service (at boot, before Docker starts,
-and every 10 minutes from dns-egress-refresh.timer), from ../update and from
+and every 2 minutes from dns-egress-refresh.timer), from ../update and from
 scripts/sync-zones before every pull. Each run:
   * resolves the CDN-fronted names (falling back to the last good answer for
     a name that does not resolve right now),
+  * for the NextDNS names, also asks the local Technitium (the address it
+    actually forwards to) and keeps every address seen in the last 7 days,
+    so a steering flip can never leave the only upstream blocked,
   * reads the published GitHub ranges,
   * renders the table and loads it only if it differs from what is loaded.
 
@@ -34,9 +37,11 @@ import ipaddress
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 TABLE = "dns_egress"
 PREFIX = "dns-egress"
@@ -97,6 +102,18 @@ RANGES = {
     "ghnet": "github-egress-ranges",
 }
 
+# Names Technitium itself connects to (the DoH forwarder). NextDNS steers
+# each query to a nearby server, so the answer this script gets can differ
+# from the one Technitium got and uses (#93). For these slugs the set also
+# takes the local Technitium's answer, and accumulates every address seen
+# within SEEN_DAYS instead of replacing it.
+FOLLOW_LOCAL = ("nextdns", "nextdnssteer")
+LOCAL_RESOLVER = ("127.0.0.1", 53)
+LOCAL_TIMEOUT = 2.0
+SEEN_DAYS = 7
+# Key in CACHE_FILE: slug -> address -> {"first": epoch s, "last": epoch s}.
+SEEN_KEY = "seen"
+
 HTTPS_SETS = [
     "github",
     "ghnet",
@@ -146,6 +163,92 @@ def resolve(name):
     return sorted({info[4][0] for info in infos})
 
 
+def dns_query(name, qtype, qid):
+    """A recursive DNS query packet for one name and record type."""
+    header = struct.pack("!HHHHHH", qid, 0x0100, 1, 0, 0, 0)
+    labels = b"".join(
+        bytes([len(label)]) + label.encode("ascii")
+        for label in name.rstrip(".").split(".")
+    )
+    return header + labels + b"\0" + struct.pack("!HH", qtype, 1)
+
+
+def skip_name(msg, pos):
+    """The offset just past a (possibly compressed) name at pos."""
+    while True:
+        length = msg[pos]
+        if length & 0xC0 == 0xC0:
+            return pos + 2
+        if length == 0:
+            return pos + 1
+        pos += 1 + length
+
+
+def parse_answers(msg, qid):
+    """The A and AAAA addresses in a DNS response's answer section, CNAME
+    targets included; nothing for another query's or a failed response."""
+    rid, flags, qdcount, ancount = struct.unpack_from("!HHHH", msg)
+    if rid != qid or flags & 0x000F:
+        return []
+    pos = 12
+    for _ in range(qdcount):
+        pos = skip_name(msg, pos) + 4
+    addrs = []
+    for _ in range(ancount):
+        pos = skip_name(msg, pos)
+        rtype, _, _, rdlen = struct.unpack_from("!HHIH", msg, pos)
+        pos += 10
+        end = pos + rdlen
+        rdata = msg[pos:end]
+        pos = end
+        if rtype == 1 and rdlen == 4:
+            addrs.append(str(ipaddress.IPv4Address(rdata)))
+        elif rtype == 28 and rdlen == 16:
+            addrs.append(str(ipaddress.IPv6Address(rdata)))
+    return addrs
+
+
+def resolve_local(name):
+    """The A and AAAA addresses the local Technitium returns for a name.
+    Raises OSError when it does not answer (e.g. at boot, before Docker)."""
+    addrs = set()
+    for qtype in (1, 28):
+        qid = int.from_bytes(os.urandom(2), "big")
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(LOCAL_TIMEOUT)
+            sock.connect(LOCAL_RESOLVER)
+            sock.send(dns_query(name, qtype, qid))
+            reply = sock.recv(4096)
+        try:
+            addrs.update(parse_answers(reply, qid))
+        except (struct.error, IndexError, ValueError) as e:
+            raise OSError(f"malformed reply from {LOCAL_RESOLVER[0]}") from e
+    return sorted(addrs)
+
+
+def remember(seen, addrs, now):
+    """Record addrs as seen now; returns the addresses seen within
+    SEEN_DAYS, dropping older ones from seen."""
+    for addr in addrs:
+        seen.setdefault(addr, {"first": now, "last": now})["last"] = now
+    cutoff = now - SEEN_DAYS * 86400
+    for addr in [a for a, e in seen.items() if e["last"] < cutoff]:
+        del seen[addr]
+    return sorted(seen)
+
+
+def follow_local(name, answers, seen, now):
+    """The addresses seen for a name within SEEN_DAYS: answers (this run's
+    fresh resolution, empty when it failed), the local Technitium's answer,
+    and every earlier one still in seen (updated in place)."""
+    fresh = list(answers)
+    try:
+        fresh += resolve_local(name)
+    except OSError as e:
+        log(f"{name} did not resolve via {LOCAL_RESOLVER[0]} ({e})")
+    return remember(seen, fresh, now)
+
+
 def load_cache():
     """The last good resolved addresses, slug -> addresses."""
     try:
@@ -166,32 +269,8 @@ def read_ranges(path):
     return nets
 
 
-def gather_sets():
-    """slug -> (v4 networks, v6 networks)."""
-    cache = load_cache()
-    resolved = {}
-    sets = {}
-    for slug, name in DOMAINS.items():
-        try:
-            addrs = resolve(name)
-        except OSError as e:
-            addrs = cache.get(slug, [])
-            log(
-                f"{name} did not resolve ({e}); "
-                f"keeping the {len(addrs)} cached address(es)"
-            )
-        resolved[slug] = addrs
-        # Resolver-supplied 64:ff9b:: answers are dropped by split() and
-        # recomputed from the IPv4 answers, so DNS64 state cannot make the
-        # sets flap between runs.
-        sets[slug] = split([ipaddress.ip_network(a) for a in addrs])
-    for slug, filename in RANGES.items():
-        path = os.path.join(RANGES_DIR, filename)
-        try:
-            sets[slug] = split(read_ranges(path))
-        except OSError as e:
-            log(f"{path} unreadable ({e}); {slug} is empty")
-            sets[slug] = ([], [])
+def save_cache(resolved):
+    """Write the last good answers and the seen addresses to CACHE_FILE."""
     os.makedirs(STATE_DIR, exist_ok=True)
     # Unique temp name: a fixed ".tmp" let two concurrent runs replace each
     # other's file and fail with FileNotFoundError.
@@ -199,6 +278,53 @@ def gather_sets():
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(resolved, f, indent=1, sort_keys=True)
     os.replace(tmp, CACHE_FILE)
+
+
+def resolve_domain(slug, name, cache):
+    """(addresses, fresh): the name's answer, or the cached one (fresh
+    False) when it does not resolve right now."""
+    try:
+        return resolve(name), True
+    except OSError as e:
+        addrs = cache.get(slug, [])
+        log(
+            f"{name} did not resolve ({e}); "
+            f"keeping the {len(addrs)} cached address(es)"
+        )
+        return addrs, False
+
+
+def gather_sets(now=None):
+    """slug -> (v4 networks, v6 networks)."""
+    now = int(time.time()) if now is None else now
+    cache = load_cache()
+    seen = cache.get(SEEN_KEY, {})
+    resolved = {}
+    sets = {}
+    for slug, name in DOMAINS.items():
+        addrs, fresh = resolve_domain(slug, name, cache)
+        resolved[slug] = addrs
+        if slug in FOLLOW_LOCAL:
+            recent = follow_local(
+                name,
+                addrs if fresh else [],
+                seen.setdefault(slug, {}),
+                now,
+            )
+            addrs = sorted(set(addrs) | set(recent))
+        # Resolver-supplied 64:ff9b:: answers are dropped by split() and
+        # recomputed from the IPv4 answers, so DNS64 state cannot make the
+        # sets flap between runs.
+        sets[slug] = split([ipaddress.ip_network(a) for a in addrs])
+    resolved[SEEN_KEY] = {s: seen[s] for s in FOLLOW_LOCAL if s in seen}
+    for slug, filename in RANGES.items():
+        path = os.path.join(RANGES_DIR, filename)
+        try:
+            sets[slug] = split(read_ranges(path))
+        except OSError as e:
+            log(f"{path} unreadable ({e}); {slug} is empty")
+            sets[slug] = ([], [])
+    save_cache(resolved)
     return sets
 
 

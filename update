@@ -172,7 +172,7 @@ sudo /usr/local/bin/dns-egress || die "Failed to load the egress table; the prev
 sudo nft list table inet dns_egress > /dev/null 2>&1 || die "Table inet dns_egress is not loaded; the previous egress rules are unchanged"
 
 # The refresh unit runs dns-egress at boot (before Docker starts) and every
-# 10 minutes from its timer. Let a refresh that is already running finish
+# 2 minutes from its timer. Let a refresh that is already running finish
 # before its unit is replaced.
 for _ in $(seq 1 120); do
     [ "$(systemctl show -p ActiveState --value dns-egress-refresh.service 2> /dev/null)" = "activating" ] || break

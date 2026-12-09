@@ -31,8 +31,13 @@ record why each destination is on it.
   rejected ruleset leaves the loaded one in place. firewalld is never
   reloaded for egress.
 - `dns-egress-refresh.service` loads it at boot, before Docker starts, and
-  `dns-egress-refresh.timer` refreshes it every 10 minutes;
+  `dns-egress-refresh.timer` refreshes it every 2 minutes;
   `scripts/sync-zones` refreshes it before every pull.
+- The NextDNS sets (`nextdns`, `nextdnssteer`) also take the local
+  Technitium's answer for `dns.nextdns.io` / `steering.nextdns.io`
+  (127.0.0.1, the address it actually forwards to) and keep every address
+  seen in the last 7 days, so a steering change never leaves the only
+  upstream blocked (#93).
 
 For ad-hoc Technitium API access during investigations,
 `scripts/get-session-token` logs in with the `.env` admin password and
