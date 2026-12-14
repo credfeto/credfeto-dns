@@ -103,6 +103,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Corrected the PTR for `192.168.10.1` to `opnsense.network.lan` instead of `firewall.lan` (#46)
 - Added the missing reverse zone for `192.168.2.0/24` with PTRs for the four network devices (#46)
 - NextDNS egress sets follow Technitium answers, keep 7 days of addresses
+- Set persist-credentials: false on repo-owned actions/checkout steps
 ### Changed
 - Local Technitium log files are kept for 7 days, not 365 (VictoriaLogs holds the history)
 - `arch-vm-test.lan` moves to Testing VLAN 24 (`192.168.24.177`) with a new reverse zone

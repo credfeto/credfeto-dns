@@ -33,6 +33,7 @@ jobs:
         with:
           clean: true
           fetch-depth: 1
+          persist-credentials: false
 
       - name: "Run zone sync unit tests"
         shell: bash
