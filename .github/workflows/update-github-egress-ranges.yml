@@ -6,6 +6,7 @@ on:
       - "main"
     paths:
       - ".github/workflows/update-github-egress-ranges.yml"
+      - ".github/actions/commit/**"
       - "scripts/update-github-egress-ranges"
   schedule:
     - cron: "17 5 * * *"
@@ -66,12 +67,11 @@ jobs:
           git diff --stat -- scripts/github-egress-ranges
 
       - name: "Commit changes to main"
-        uses: stefanzweifel/git-auto-commit-action@4dc6a2eaa28d93d9006234eba20f1ae71db6dced # v7.3.0
+        uses: ./.github/actions/commit
         with:
-          commit_message: "[Actions] Updated scripts/github-egress-ranges from api.github.com/meta"
+          commit-message: "[Actions] Updated scripts/github-egress-ranges from api.github.com/meta"
           branch: "main"
-          file_pattern: "scripts/github-egress-ranges"
-          commit_user_name: "fun-version[bot]"
-          commit_user_email: "credfeto@users.noreply.github.com"
-          commit_author: "fun-version[bot] <credfeto@users.noreply.github.com>"
-          skip_dirty_check: false
+          file-pattern: "scripts/github-egress-ranges"
+          user-name: "fun-version[bot]"
+          user-email: "credfeto@users.noreply.github.com"
+          skip-dirty-check: "false"
