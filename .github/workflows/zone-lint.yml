@@ -29,6 +29,7 @@ jobs:
         with:
           clean: true
           fetch-depth: 1
+          persist-credentials: false
 
       - name: "Run zone script unit tests"
         shell: bash
