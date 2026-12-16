@@ -216,6 +216,24 @@ for ADDR in 192.168.150.250 192.168.150.251 2a02:8010:61d5:150::250 2a02:8010:61
     fi
 done
 
+# Plain-HTTP admin console (5380): never opened. The console is reached
+# over HTTPS on 53443 only (the proxies and scripts/sync-zones use it), and
+# webServiceHttpToTlsRedirect sends any plain-HTTP request there. Earlier
+# versions accepted 5380 from the private ranges; remove every permanent
+# rich rule that still does, whatever its family or source.
+OLD_IFS="${IFS}"
+IFS='
+'
+for RULE in $(sudo firewall-cmd --permanent --list-rich-rules); do
+    case "${RULE}" in
+        *'port="5380"'*accept*)
+            sudo firewall-cmd --permanent --remove-rich-rule="${RULE}" || die "Failed to remove firewall rule: ${RULE}"
+            FIREWALL_CHANGED=true
+            ;;
+    esac
+done
+IFS="${OLD_IFS}"
+
 # Explicitly block DHCP — Technitium includes a DHCP server but it should
 # never serve on this host; reject at the firewall regardless of app config.
 block_port udp 67
@@ -245,6 +263,12 @@ fi
 # Activate any changes now (the traps only cover abnormal exits from
 # this point on - the flag is reset once reloaded).
 finish_firewall
+
+# 5380 must not be open in the running firewall either (a rule added at
+# runtime only would not show in the permanent list above).
+if sudo firewall-cmd --list-rich-rules | grep -q 'port="5380"'; then
+    die "The plain-HTTP admin console port 5380 is still open in the firewall"
+fi
 
 # A firewalld reload leaves other tables alone; confirm the egress table
 # is still loaded (dns-egress reloads it if not, and is a no-op otherwise).

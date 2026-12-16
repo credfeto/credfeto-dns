@@ -12,6 +12,7 @@ set -u
 HOST="${1:-127.0.0.1}"
 SCRIPTDIR="$(dirname "$(readlink -f "$0")")"
 ADMIN_PORT="53443"
+HTTP_ADMIN_PORT="5380"
 DOH_PORT="443"
 DNS_PORT="53"
 
@@ -94,6 +95,37 @@ case "${ADMIN_STATUS}" in
         ;;
     *)
         fail "Admin UI HTTPS (port ${ADMIN_PORT}, status ${ADMIN_STATUS:-no response})"
+        ;;
+esac
+
+# ---------------------------------------------------------------------------
+# Plain-HTTP admin console (port 5380) is closed
+# On the box itself (loopback, which the firewall does not filter) it must
+# only redirect to HTTPS. From anywhere else the firewall must refuse or drop
+# the connection, so curl gets no HTTP status at all.
+# ---------------------------------------------------------------------------
+HTTP_ADMIN_STATUS="$(curl -s --connect-timeout 5 --max-time 10 -o /dev/null \
+    -w "%{http_code}" "http://${HOST}:${HTTP_ADMIN_PORT}/" 2>/dev/null)"
+case "${HOST}" in
+    127.*|::1|localhost)
+        case "${HTTP_ADMIN_STATUS}" in
+            301|302|307|308)
+                ok "Admin UI HTTP redirects to HTTPS (port ${HTTP_ADMIN_PORT}, status ${HTTP_ADMIN_STATUS})"
+                ;;
+            *)
+                fail "Admin UI HTTP redirects to HTTPS (port ${HTTP_ADMIN_PORT}, status ${HTTP_ADMIN_STATUS:-no response})"
+                ;;
+        esac
+        ;;
+    *)
+        case "${HTTP_ADMIN_STATUS}" in
+            ""|000)
+                ok "Admin UI HTTP closed off-box (port ${HTTP_ADMIN_PORT})"
+                ;;
+            *)
+                fail "Admin UI HTTP closed off-box (port ${HTTP_ADMIN_PORT}, status ${HTTP_ADMIN_STATUS})"
+                ;;
+        esac
         ;;
 esac
 
