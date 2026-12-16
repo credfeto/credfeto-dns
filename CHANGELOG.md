@@ -106,6 +106,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - NextDNS egress sets follow Technitium answers, keep 7 days of addresses
 - Set persist-credentials: false on repo-owned actions/checkout steps
 ### Changed
+- network.lan switches and APs moved to the management VLAN 27, with a new 27.x reverse zone (#105)
 - Local Technitium log files are kept for 7 days, not 365 (VictoriaLogs holds the history)
 - `arch-vm-test.lan` moves to Testing VLAN 24 (`192.168.24.177`) with a new reverse zone
 - Remaining non-default Technitium settings and all apps are now code; SQL query-log app removed
