@@ -73,6 +73,7 @@ This prints the request `configure_server` would send (the URL with the token re
 | `maxLogFileDays` | `7` | Local log files are only the Log Exporter feed; VictoriaLogs keeps 30 days. 365 days (~25 MB/day) would fill the root disk |
 | `useLocalTime` | `true` | Log timestamps in local time, as the compose file set before |
 | `webServiceEnableHttp3` | `true` | HTTP/3 for the admin console |
+| `webServiceHttpToTlsRedirect` | `true` | Plain HTTP on 5380 redirects to HTTPS on 53443. Technitium cannot turn the HTTP listener off, so `./update` also removes any firewall rule that lets 5380 in |
 | `enableDnsOverHttps`, `dnsOverHttpsPort`, `enableDnsOverHttp3` | `true`, `443`, `true` | DNS-over-HTTPS and HTTP/3 |
 | `enableDnsOverHttp` | `false` | No plain-HTTP DoH on port 80; DoH reaches the nodes over HTTPS |
 | `enableDnsOverQuic` | `false` | No DNS-over-QUIC. Pinned (it is the default) so it can't be turned on in the UI and survive |
