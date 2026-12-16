@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Admin console (53443) and DoH (443 tcp/udp) accept only the two proxies at the host firewall
 - Plain-HTTP admin console (5380) closed: firewall rules removed, HTTP redirects to HTTPS
 - Home Assistant (IoT VLAN) may resolve the internal zones, e.g. monitoring for metrics
 - Dropped the SQL Server egress allow (1433/tcp): query logs go to VictoriaLogs instead

@@ -60,6 +60,87 @@ allow_port_from() {
     done
 }
 
+# The two Traefik proxies (dmz VLAN) are the only hosts that may reach the
+# admin console (53443), DNS-over-HTTPS (443) and DNS-over-TCP-PROXY (538).
+# Keep in step with dnsReverseProxyNetworkACL (scripts/sync-zones) and the
+# default set in scripts/check-proxy-ips.
+allow_port_from_proxies() {
+    allow_port_from "$1" "$2" 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
+}
+
+# Print, one per line, the rich rules (permanent with --permanent, else
+# runtime) that accept PROTO/PORT from any source other than the addresses
+# given. firewalld prints rules with its own attribute order, so each
+# attribute is matched on its own.
+port_accepts_except() {
+    MODE="$1"
+    PROTO="$2"
+    PORT="$3"
+    shift 3
+    # shellcheck disable=SC2086 # MODE is empty or a single flag
+    sudo firewall-cmd ${MODE} --list-rich-rules | while IFS= read -r RULE; do
+        case "${RULE}" in
+            *" port=\"${PORT}\""*) ;;
+            *) continue ;;
+        esac
+        case "${RULE}" in
+            *" protocol=\"${PROTO}\""*) ;;
+            *) continue ;;
+        esac
+        case "${RULE}" in
+            *" accept"*) ;;
+            *) continue ;;
+        esac
+        SOURCE="$(printf '%s\n' "${RULE}" | sed -n 's/.*source address="\([^"]*\)".*/\1/p')"
+        KEEP=false
+        for ADDR in "$@"; do
+            if [ "${SOURCE}" = "${ADDR}" ]; then
+                KEEP=true
+            fi
+        done
+        if [ "${KEEP}" = "false" ]; then
+            printf '%s\n' "${RULE}"
+        fi
+    done
+}
+
+# Remove every permanent rule that lets PROTO/PORT in, except rich rules
+# whose source is one of the addresses given (none given: remove them all),
+# and the port itself if it was opened zone-wide.
+close_port_except() {
+    RULES="$(port_accepts_except --permanent "$@")"
+    OLD_IFS="${IFS}"
+    IFS='
+'
+    for RULE in ${RULES}; do
+        sudo firewall-cmd --permanent --remove-rich-rule="${RULE}" > /dev/null || die "Failed to remove firewall rule: ${RULE}"
+        FIREWALL_CHANGED=true
+    done
+    IFS="${OLD_IFS}"
+    if sudo firewall-cmd --permanent --query-port="$2/$1" > /dev/null 2>&1; then
+        sudo firewall-cmd --permanent --remove-port="$2/$1" > /dev/null || die "Failed to remove port $2/$1"
+        FIREWALL_CHANGED=true
+    fi
+}
+
+close_port_except_proxies() {
+    close_port_except "$1" "$2" 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
+}
+
+# Fail if the running firewall still lets PROTO/PORT in from anywhere other
+# than the addresses given.
+assert_port_closed_except() {
+    if [ -n "$(port_accepts_except "" "$@")" ]; then
+        PROTO="$1"
+        PORT="$2"
+        shift 2
+        die "Port ${PORT}/${PROTO} is still open in the running firewall to a source other than: ${*:-none}"
+    fi
+    if sudo firewall-cmd --query-port="$2/$1" > /dev/null 2>&1; then
+        die "Port $2/$1 is still open zone-wide in the running firewall"
+    fi
+}
+
 block_port() {
     PROTO="$1"
     PORT="$2"
@@ -187,52 +268,44 @@ sudo systemctl enable dns-egress-refresh.service dns-egress-refresh.timer > /dev
 # old (possibly stalled) schedule instead of picking up the new unit.
 sudo systemctl restart dns-egress-refresh.timer
 
-## Admin UI (HTTPS web console)
-allow_port tcp 53443
+# Admin UI (HTTPS web console, 53443): the proxies only
+# (https://dns-0N.markridgwell.com). On-box scripts use https://localhost:53443,
+# and firewalld never filters loopback. Earlier versions opened it to every
+# private range; the proxy rules go in first, then the wide ones come out.
+allow_port_from_proxies tcp 53443
+close_port_except_proxies tcp 53443
 
-# DNS
+# DNS: open to every private range
 allow_port tcp 53
 allow_port udp 53
 
-# DNS-over-HTTPS
-allow_port tcp 443
-allow_port udp 443
+# DNS-over-HTTPS (443, tcp and udp): the proxies only
+# (https://dns.markridgwell.com). Earlier versions opened it to every private
+# range; the proxy rules go in first, then the wide ones come out.
+allow_port_from_proxies tcp 443
+allow_port_from_proxies udp 443
+close_port_except_proxies tcp 443
+close_port_except_proxies udp 443
+# 443 opened zone-wide through the https service would bypass the rules above.
+if sudo firewall-cmd --permanent --query-service=https > /dev/null 2>&1; then
+    sudo firewall-cmd --permanent --remove-service=https > /dev/null || die "Failed to remove the https service"
+    FIREWALL_CHANGED=true
+fi
 
 # DNS-over-TCP-PROXY (538): DNS-over-TLS for dns.markridgwell.com is terminated
 # by Traefik on the proxies, which forward here with PROXY protocol v2. Only
 # the proxies may connect (they are also the only trusted reverse proxies in
 # dnsReverseProxyNetworkACL, set by scripts/sync-zones).
-allow_port_from tcp 538 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
-# The proxies' Servers VLAN addresses are no longer in use.
-for ADDR in 192.168.150.250 192.168.150.251 2a02:8010:61d5:150::250 2a02:8010:61d5:150::251; do
-    case "${ADDR}" in
-        *:*) FAMILY=ipv6 ;;
-        *) FAMILY=ipv4 ;;
-    esac
-    RULE="rule family=\"${FAMILY}\" source address=\"${ADDR}\" port protocol=\"tcp\" port=\"538\" accept"
-    if sudo firewall-cmd --query-rich-rule="${RULE}" --permanent > /dev/null 2>&1; then
-        sudo firewall-cmd --permanent --remove-rich-rule="${RULE}" || die "Failed to remove firewall rule: ${RULE}"
-        FIREWALL_CHANGED=true
-    fi
-done
+allow_port_from_proxies tcp 538
+# Only the proxies' dmz addresses: their old Servers VLAN ones are retired.
+close_port_except_proxies tcp 538
 
-# Plain-HTTP admin console (5380): never opened. The console is reached
-# over HTTPS on 53443 only (the proxies and scripts/sync-zones use it), and
-# webServiceHttpToTlsRedirect sends any plain-HTTP request there. Earlier
-# versions accepted 5380 from the private ranges; remove every permanent
-# rich rule that still does, whatever its family or source.
-OLD_IFS="${IFS}"
-IFS='
-'
-for RULE in $(sudo firewall-cmd --permanent --list-rich-rules); do
-    case "${RULE}" in
-        *'port="5380"'*accept*)
-            sudo firewall-cmd --permanent --remove-rich-rule="${RULE}" || die "Failed to remove firewall rule: ${RULE}"
-            FIREWALL_CHANGED=true
-            ;;
-    esac
-done
-IFS="${OLD_IFS}"
+# Plain-HTTP admin console (5380): closed to every source. The console is
+# reached over HTTPS on 53443 only, and webServiceHttpToTlsRedirect is just a
+# fallback. Earlier versions accepted 5380 from the private ranges; remove
+# every permanent rule that still does, whatever its family or source. With
+# no rule left, the zone's default target rejects it.
+close_port_except tcp 5380
 
 # Explicitly block DHCP — Technitium includes a DHCP server but it should
 # never serve on this host; reject at the firewall regardless of app config.
@@ -264,10 +337,20 @@ fi
 # this point on - the flag is reset once reloaded).
 finish_firewall
 
-# 5380 must not be open in the running firewall either (a rule added at
-# runtime only would not show in the permanent list above).
-if sudo firewall-cmd --list-rich-rules | grep -q 'port="5380"'; then
-    die "The plain-HTTP admin console port 5380 is still open in the firewall"
+# Check the running firewall too (a rule added at runtime only would not show
+# in the permanent lists above): 5380 closed to everyone, 53443 and 443 (tcp
+# and udp) open to the proxies only, and the zone rejects what no rule allows.
+assert_port_closed_except tcp 5380
+assert_port_closed_except udp 443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
+assert_port_closed_except tcp 53443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
+assert_port_closed_except tcp 443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
+if sudo firewall-cmd --query-service=https > /dev/null 2>&1; then
+    die "The https service (443) is open zone-wide in the running firewall"
+fi
+FIREWALL_ZONE="$(sudo firewall-cmd --get-default-zone)" || die "Failed to read the default firewall zone"
+FIREWALL_TARGET="$(sudo firewall-cmd --permanent --zone="${FIREWALL_ZONE}" --get-target)" || die "Failed to read the target of zone ${FIREWALL_ZONE}"
+if [ "${FIREWALL_TARGET}" = "ACCEPT" ]; then
+    die "Firewall zone ${FIREWALL_ZONE} accepts everything (target ACCEPT), so closed ports are still open"
 fi
 
 # A firewalld reload leaves other tables alone; confirm the egress table
