@@ -146,6 +146,59 @@ case "${HC_STATUS}" in
 esac
 
 # ---------------------------------------------------------------------------
+# Firewall: the admin console (53443) and DoH (443, tcp and udp) accept only
+# the two proxies. Read from the running firewall, so it only runs on the box
+# itself (HOST is loopback) and needs passwordless sudo for firewall-cmd.
+# ---------------------------------------------------------------------------
+PROXY_ADDRS="192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251"
+
+# Print every running rich rule accepting PROTO/PORT from a source that is not
+# a proxy (a rule with no source at all counts as not a proxy).
+non_proxy_accepts() {
+    printf '%s\n' "${FIREWALL_RULES}" | while IFS= read -r RULE; do
+        case "${RULE}" in
+            *" port=\"$2\""*) ;;
+            *) continue ;;
+        esac
+        case "${RULE}" in
+            *" protocol=\"$1\""*) ;;
+            *) continue ;;
+        esac
+        case "${RULE}" in
+            *" accept"*) ;;
+            *) continue ;;
+        esac
+        SOURCE="$(printf '%s\n' "${RULE}" | sed -n 's/.*source address="\([^"]*\)".*/\1/p')"
+        case " ${PROXY_ADDRS} " in
+            *" ${SOURCE} "*) [ -n "${SOURCE}" ] && continue ;;
+        esac
+        printf '%s\n' "${RULE}"
+    done
+}
+
+case "${HOST}" in
+    127.*|::1|localhost)
+        if FIREWALL_RULES="$(sudo -n firewall-cmd --list-rich-rules 2>/dev/null)"; then
+            for PROTO_PORT in "tcp ${ADMIN_PORT}" "tcp ${DOH_PORT}" "udp ${DOH_PORT}"; do
+                # shellcheck disable=SC2086 # split "proto port" on purpose
+                set -- ${PROTO_PORT}
+                if [ -z "$(non_proxy_accepts "$1" "$2")" ] \
+                    && ! sudo -n firewall-cmd --query-port="$2/$1" > /dev/null 2>&1; then
+                    ok "Firewall allows $2/$1 from the proxies only"
+                else
+                    fail "Firewall allows $2/$1 from the proxies only"
+                fi
+            done
+        else
+            fail "Firewall rules readable (sudo -n firewall-cmd --list-rich-rules)"
+        fi
+        ;;
+    *)
+        echo "  SKIP  Firewall proxy-only rules (run on the box itself to check them)"
+        ;;
+esac
+
+# ---------------------------------------------------------------------------
 # Zone files: every zone carrying a proxy address carries all of them
 # ---------------------------------------------------------------------------
 check "Zone proxy IP consistency" "${SCRIPTDIR}/check-proxy-ips"

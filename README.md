@@ -49,7 +49,7 @@ This creates `/data/technitium/config` and `/data/technitium/logs`, starts the c
 
 ### 4. Generate an API token
 
-Open the admin UI at `https://<host-ip>:53443`, log in with the password from `.env`, then go to **Settings → API Keys** and create a token. Paste it into `scripts/.env`:
+Open the admin UI through its proxy route `https://dns-0N.markridgwell.com` (the host firewall lets only the two proxies reach port 53443; on the box itself `https://localhost:53443` also works), log in with the password from `.env`, then go to **Settings → API Keys** and create a token. Paste it into `scripts/.env`:
 
 ```sh
 DNS_API_TOKEN=your-token-here
@@ -203,6 +203,7 @@ The required `PR: Zone Lint` workflow runs these on every pull request, together
 - Recursion is limited to private ranges and the site's IPv6 prefix (`recursion=UseSpecifiedNetworkACL` in `scripts/server-settings.conf`, with the same ACL as a first-run default in `docker-compose.yml`), so this server is not an open resolver.
 - Zone transfers and NOTIFY are never allowed: `scripts/server-settings` always sends both network lists cleared, because zones sync from git.
 - The admin UI uses a self-signed certificate on port 53443. Accept the browser warning or add the cert to your trust store.
+- Inbound, the admin UI (53443/tcp), DNS-over-HTTPS (443/tcp+udp) and DNS-over-TCP-PROXY (538/tcp) accept only the two proxies (`192.168.140.250`, `192.168.140.251`, `2a02:8010:61d5:140::250`, `2a02:8010:61d5:140::251`); `update` removes any wider rule for them. DNS (53) stays open to the private ranges, and the plain-HTTP console (5380) is closed to everyone.
 
 ## Egress firewall
 
