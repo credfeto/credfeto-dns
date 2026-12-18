@@ -1,7 +1,7 @@
 $ORIGIN network.lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    7       ; serial
+    8       ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -43,6 +43,6 @@ ap-garden  IN A 192.168.27.9
 
 opnsense IN A 192.168.10.1
 opnsense-mgmt IN A 192.168.27.1
-netgear-proxmox-cluster IN A 192.168.10.10
-netgear-printer IN A 192.168.10.11
-netgear-office1 IN A 192.168.10.129
+netgear-proxmox-cluster IN A 192.168.27.10
+netgear-printer IN A 192.168.27.11
+netgear-office1 IN A 192.168.27.12
