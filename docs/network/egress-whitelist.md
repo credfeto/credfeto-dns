@@ -2,7 +2,7 @@
 
 Working notes for restricting outbound traffic from the `credfeto-dns` hosts
 (`dns-01`..`dns-06`, `192.168.42.101`-`.106`) at the OPNsense firewall
-(`opnsense.lan`, `192.168.10.1` / gateway seen from the DNS VLAN as
+(`opnsense.lan`, `192.168.27.1` (mgmt) / gateway seen from the DNS VLAN as
 `192.168.42.1`) to an explicit allow-list, deny-by-default.
 
 Status: **ENFORCED** on all six nodes. The rules are one nftables table,
@@ -50,7 +50,7 @@ locally.
 | Host | LAN IPv4 | LAN IPv6 | Role |
 | --- | --- | --- | --- |
 | dns-01..dns-06 | 192.168.42.101-106 | 2a02:8010:61d5:42::101-106 | Technitium DNS server (this repo), six nodes |
-| OPNsense | 192.168.10.1 (mgmt), 192.168.42.1 (DNS VLAN gateway) | — | Firewall/router |
+| OPNsense | 192.168.27.1 (mgmt), 192.168.42.1 (DNS VLAN gateway) | — | Firewall/router |
 
 IPv6 addresses inferred from dns-01's `/etc/resolv.conf` nameserver list by
 matching the trailing octet (`::101` <-> `.101` etc.) — worth confirming

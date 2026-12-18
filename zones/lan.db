@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    37      ; serial
+    38      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -9,7 +9,7 @@ $TTL 3600
 )
 @ IN NS dns-server.
 
-firewall            IN A 192.168.10.1
+firewall            IN A 192.168.27.1
 stairs-01           IN CNAME stairs-01.network.lan.
 stairs-02           IN CNAME stairs-02.network.lan.
 office              IN CNAME office.network.lan.
