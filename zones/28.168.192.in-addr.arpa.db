@@ -1,0 +1,18 @@
+$ORIGIN 28.168.192.in-addr.arpa.
+$TTL 3600
+@ IN SOA dns-server. admin. (
+    1       ; serial
+    900     ; refresh
+    300     ; retry
+    604800  ; expire
+    300     ; minimum TTL
+)
+@ IN NS dns-server.
+
+1   IN PTR gateway.mainwired.lan.
+246 IN PTR dhcp-01.mainwired.lan.
+247 IN PTR dhcp-02.mainwired.lan.
+248 IN PTR dhcp-03.mainwired.lan.
+249 IN PTR dhcp-04.mainwired.lan.
+250 IN PTR dhcp-05.mainwired.lan.
+251 IN PTR dhcp-06.mainwired.lan.

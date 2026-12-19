@@ -20,6 +20,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
+- `mainwired.lan` and `28.168.192.in-addr.arpa` zones for the MainWired VLAN 28 (#112)
 - `markbedroom*`/`ap-markbedroom` network.lan names; old `bedroom*` names become CNAMEs (#91)
 - Advanced Blocking app for the Media VLAN: blocks live TV and Roku ads, keeps on-demand (#89)
 - `iot.lan` zone for the IoT VLAN: dhcp-0N.iot.lan, replacing the flat dhcp-0N-iot.lan names (#61)

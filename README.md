@@ -143,6 +143,7 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `dns.lan.db` | Primary | DNS server hostnames |
 | `storage.lan.db` | Primary | Storage VLAN hosts (NASes) |
 | `iot.lan.db` | Primary | IoT VLAN hosts (VLAN 5, 192.168.34.0/24) |
+| `mainwired.lan.db` | Primary | MainWired VLAN hosts (VLAN 28, 192.168.28.0/24); so far the gateway and DHCP servers |
 | `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
 | `internal.db` | Primary | **Must stay empty** (SOA and NS only). OPNsense's system domain: clients append `internal` as a search domain, so this sink zone makes every `*.internal` name an authoritative NXDOMAIN locally instead of leaking upstream. Open to every VLAN (not `*.lan`) |
 | `proxy.markridgwell.com.db` | Primary | A/AAAA records → `192.168.140.250` (proxy-01) and `192.168.140.251` (proxy-02), plus `01.`/`02.` sub-records pinned to each individually |
