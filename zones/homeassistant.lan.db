@@ -1,0 +1,14 @@
+$ORIGIN homeassistant.lan.
+$TTL 3600
+@ IN SOA dns-server. admin. (
+    1       ; serial
+    900     ; refresh
+    300     ; retry
+    604800  ; expire
+    300     ; minimum TTL
+)
+@ IN NS dns-server.
+
+gateway        IN A    192.168.35.1
+homeassistant  IN A    192.168.35.8
+homeassistant  IN AAAA 2a02:8010:61d5:35::8
