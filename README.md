@@ -143,8 +143,11 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `dns.lan.db` | Primary | DNS server hostnames |
 | `storage.lan.db` | Primary | Storage VLAN hosts (NASes) |
 | `iot.lan.db` | Primary | IoT VLAN hosts (VLAN 5, 192.168.34.0/24) |
+| `homeassistant.lan.db` | Primary | Home Assistant VLAN hosts (VLAN 35, 192.168.35.0/24): the gateway and Home Assistant |
 | `mainwired.lan.db` | Primary | MainWired VLAN hosts (VLAN 28, 192.168.28.0/24); so far the gateway and DHCP servers |
 | `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
+| `35.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Home Assistant VLAN 35, 192.168.35.0/24 |
+| `5.3.0.0.5.d.1.6.0.1.0.8.2.0.a.2.ip6.arpa.db` | Primary | IPv6 reverse (PTR) for the Home Assistant VLAN 35, 2a02:8010:61d5:35::/64 |
 | `internal.db` | Primary | **Must stay empty** (SOA and NS only). OPNsense's system domain: clients append `internal` as a search domain, so this sink zone makes every `*.internal` name an authoritative NXDOMAIN locally instead of leaking upstream. Open to every VLAN (not `*.lan`) |
 | `proxy.markridgwell.com.db` | Primary | A/AAAA records → `192.168.140.250` (proxy-01) and `192.168.140.251` (proxy-02), plus `01.`/`02.` sub-records pinned to each individually |
 | `network.lan.db` | Primary | Network device hostnames (firewall, switches, access points) |

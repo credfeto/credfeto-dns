@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Home Assistant no longer has an IoT-address exception in the restricted-zone query ACL (#118)
 - Admin console (53443) and DoH (443 tcp/udp) accept only the two proxies at the host firewall
 - Plain-HTTP admin console (5380) closed: firewall rules removed, HTTP redirects to HTTPS
 - Home Assistant (IoT VLAN) may resolve the internal zones, e.g. monitoring for metrics
@@ -20,6 +21,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
+- `homeassistant.lan` zone (VLAN 35) with IPv4 and IPv6 reverse zones for Home Assistant (#118)
 - Internal `proxmox-01`..`06.markridgwell.com` zones (A 192.168.86.11-16) for node TLS certs (#116)
 - Internal `opnsense.markridgwell.com` zone: A 192.168.27.1 for the firewall GUI certificate (#114)
 - `mainwired.lan` and `28.168.192.in-addr.arpa` zones for the MainWired VLAN 28 (#112)
