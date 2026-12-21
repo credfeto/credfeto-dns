@@ -93,6 +93,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - `dhcp-01`..`dhcp-06.lan` Kea DHCP servers, plus `dhcp-0N-iot` IoT-leg names, with PTRs
 - Empty internal zone so *.internal lookups get a local NXDOMAIN, never forwarded upstream (#86)
 - check-zone-names rule 4: the internal sink zone may hold only SOA and NS
+- librisync.markridgwell.com internal zone pointing at the reverse proxies
 ### Fixed
 - Egress allows NextDNS by name (dns/steering.nextdns.io), so IPv4 fallback to it works - #83
 - `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry
