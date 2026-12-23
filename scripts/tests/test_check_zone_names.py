@@ -6,18 +6,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 
 from script_loader import load_script, load_zone_files
+from zone_header import SOA
 
-SOA = (
-    "$TTL 3600\n"
-    "@ IN SOA dns-server. admin. (\n"
-    "    1       ; serial\n"
-    "    900     ; refresh\n"
-    "    300     ; retry\n"
-    "    604800  ; expire\n"
-    "    300     ; minimum TTL\n"
-    ")\n"
-    "@ IN NS dns-server.\n"
-)
 # The first record after the header is on this line.
 FIRST_LINE = SOA.count("\n") + 2
 DNS_LAN = "dns-06 IN A 192.168.42.106\ndns-06 IN AAAA 2a02:8010:61d5:42::106\n"
