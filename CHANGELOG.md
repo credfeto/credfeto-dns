@@ -114,6 +114,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Set persist-credentials: false on repo-owned actions/checkout steps
 ### Changed
 - Zone-sync tests write their zones to a temp directory; committed test zone files removed (#126)
+- trmnl.lan moves to the TRMNL VLAN (192.168.30.31) with a new 30.168.192 reverse zone (#124)
 - opnsense.network.lan and firewall.lan point at 192.168.27.1 (VLAN 27); LAN PTR removed (#110)
 - Netgear switches moved to VLAN 27 (192.168.27.10-12); their old 10.168.192 PTRs removed (#108)
 - network.lan switches and APs moved to the management VLAN 27, with a new 27.x reverse zone (#105)
