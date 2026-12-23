@@ -114,6 +114,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - NextDNS egress sets follow Technitium answers, keep 7 days of addresses
 - Set persist-credentials: false on repo-owned actions/checkout steps
 ### Changed
+- Seven hosts move off the Servers VLAN to their own VLANs, with six new reverse zones (#128)
 - Zone-sync tests write their zones to a temp directory; committed test zone files removed (#126)
 - trmnl.lan moves to the TRMNL VLAN (192.168.30.31) with a new 30.168.192 reverse zone (#124)
 - opnsense.network.lan and firewall.lan point at 192.168.27.1 (VLAN 27); LAN PTR removed (#110)

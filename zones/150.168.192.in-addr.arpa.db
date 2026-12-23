@@ -1,7 +1,7 @@
 $ORIGIN 150.168.192.in-addr.arpa.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    12      ; serial
+    13      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -10,21 +10,14 @@ $TTL 3600
 @ IN NS dns-server.
 
 12  IN PTR defi.lan.
-13  IN PTR gickup.lan.
 15  IN PTR notifications.lan.
-16  IN PTR audio-bookshelf.lan.
 21  IN PTR dev-upgrader-02.lan.
-30  IN PTR memory.lan.
-32  IN PTR oxidized.lan.
 61  IN PTR dhcp-01.servers.lan.
 62  IN PTR dhcp-02.servers.lan.
 63  IN PTR dhcp-03.servers.lan.
 64  IN PTR dhcp-04.servers.lan.
 65  IN PTR dhcp-05.servers.lan.
 66  IN PTR dhcp-06.servers.lan.
-154 IN PTR immich.lan.
-202 IN PTR docker-registry.lan.
-220 IN PTR keys.lan.
 
 ; .250/.251 are the reverse-proxy nodes; PTR targets the node's own
 ; zone record, not any of the service zones that copy its address

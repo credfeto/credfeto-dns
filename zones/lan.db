@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    40      ; serial
+    41      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -43,9 +43,9 @@ git-01              IN A 192.168.39.11
 git-02              IN A 192.168.39.12
 dev-upgrader-01     IN A 192.168.180.20
 dev-upgrader-02     IN A 192.168.150.21
-memory              IN A 192.168.150.30
+memory              IN A 192.168.36.30
 trmnl               IN A 192.168.30.31
-oxidized            IN A 192.168.150.32
+oxidized            IN A 192.168.32.32
 linux-cache-01      IN A 192.168.210.200
 linux-cache-02      IN A 192.168.210.201
 monitoring          IN A 192.168.160.134
@@ -55,13 +55,13 @@ proxy-01            IN A 192.168.140.250
 proxy-01            IN AAAA 2a02:8010:61d5:140::250
 proxy-02            IN A 192.168.140.251
 proxy-02            IN AAAA 2a02:8010:61d5:140::251
-keys                IN A 192.168.150.220
-docker-registry     IN A 192.168.150.202
-gickup              IN A 192.168.150.13
-audio-bookshelf     IN A 192.168.150.16
+keys                IN A 192.168.29.220
+docker-registry     IN A 192.168.33.202
+gickup              IN A 192.168.37.13
+audio-bookshelf     IN A 192.168.31.16
 dev-cache-01        IN A 192.168.200.100
 dev-cache-02        IN A 192.168.200.101
-immich              IN A 192.168.150.154
+immich              IN A 192.168.31.154
 netgear-proxmox-cluster IN CNAME netgear-proxmox-cluster.network.lan.
 familiar            IN A 192.168.190.129
 rotki               IN A 192.168.230.10
