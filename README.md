@@ -147,6 +147,12 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `mainwired.lan.db` | Primary | MainWired VLAN hosts (VLAN 28, 192.168.28.0/24); so far the gateway and DHCP servers |
 | `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
 | `35.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Home Assistant VLAN 35, 192.168.35.0/24 |
+| `29.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Keys VLAN 29, 192.168.29.0/24 |
+| `31.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Media apps VLAN 31, 192.168.31.0/24 |
+| `32.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Network config VLAN 32, 192.168.32.0/24 |
+| `33.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Registry VLAN 33, 192.168.33.0/24 |
+| `36.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Memory VLAN 36, 192.168.36.0/24 |
+| `37.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Gickup VLAN 37, 192.168.37.0/24 |
 | `38.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Dispatcher VLAN 38, 192.168.38.0/24 |
 | `39.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Git Services VLAN 39, 192.168.39.0/24 |
 | `5.3.0.0.5.d.1.6.0.1.0.8.2.0.a.2.ip6.arpa.db` | Primary | IPv6 reverse (PTR) for the Home Assistant VLAN 35, 2a02:8010:61d5:35::/64 |
