@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    39      ; serial
+    40      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -38,6 +38,9 @@ sql-server          IN A 192.168.130.254
 work                IN A 192.168.90.120
 defi                IN A 192.168.150.12
 notifications       IN A 192.168.150.15
+dispatcher          IN A 192.168.38.10
+git-01              IN A 192.168.39.11
+git-02              IN A 192.168.39.12
 dev-upgrader-01     IN A 192.168.180.20
 dev-upgrader-02     IN A 192.168.150.21
 memory              IN A 192.168.150.30
