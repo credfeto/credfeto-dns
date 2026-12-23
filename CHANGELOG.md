@@ -21,6 +21,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
+- dispatcher, git-01 and git-02 records on new VLANs 38 and 39, with their reverse zones (#130)
 - `homeassistant.lan` zone (VLAN 35) with IPv4 and IPv6 reverse zones for Home Assistant (#118)
 - Internal `proxmox-01`..`06.markridgwell.com` zones (A 192.168.86.11-16) for node TLS certs (#116)
 - Internal `opnsense.markridgwell.com` zone: A 192.168.27.1 for the firewall GUI certificate (#114)
