@@ -30,14 +30,14 @@ fi
 
 ENV_FILE="${SCRIPTDIR}/.env"
 if [ ! -f "${ENV_FILE}" ]; then
-    echo "sync-zones: no .env at ${ENV_FILE} -skipping zone sync."
+    echo "sync-zones: no .env at ${ENV_FILE} - skipping zone sync."
     echo "sync-zones: copy scripts/.env.example and set DNS_API_TOKEN to enable."
     exit 0
 fi
 
 DNS_API_TOKEN="$(grep -E '^[[:space:]]*DNS_API_TOKEN[[:space:]]*=' "${ENV_FILE}" | tail -n 1 | cut -d= -f2- | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 if [ -z "${DNS_API_TOKEN}" ]; then
-    echo "sync-zones: DNS_API_TOKEN not set in ${ENV_FILE} -skipping zone sync."
+    echo "sync-zones: DNS_API_TOKEN not set in ${ENV_FILE} - skipping zone sync."
     exit 0
 fi
 
@@ -164,7 +164,7 @@ record_imported_head() {
 import_zone() {
     _ZONE_NAME="$(basename "$1" .db)"
     echo "sync-zones: importing ${_ZONE_NAME}..."
-    # Create zone first -zones/import requires it to exist; ignore error if already present
+    # Create zone first - zones/import requires it to exist; ignore error if already present
     curl -sf -k -X POST \
         "${DNS_API_URL}/api/zones/create?token=${DNS_API_TOKEN}&zone=${_ZONE_NAME}&type=Primary" \
         > /dev/null 2>&1 || true
@@ -310,7 +310,7 @@ import_changed_zones() {
     for ZONE_FILE in ${CHANGED_ZONES}; do
         ABS_FILE="${BASEDIR}/${ZONE_FILE}"
         if [ ! -f "${ABS_FILE}" ]; then
-            echo "sync-zones: $(basename "${ZONE_FILE}" .db) removed from git -delete via admin UI if needed"
+            echo "sync-zones: $(basename "${ZONE_FILE}" .db) removed from git - delete via admin UI if needed"
             continue
         fi
         import_zone "${ABS_FILE}" || ERRORS=$((ERRORS + 1))

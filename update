@@ -186,7 +186,7 @@ git -C "${BASEDIR}" pull
 
 sudo mkdir -p /data/technitium/config /data/technitium/logs
 
-# Ensure bind (dig) is installed -used by the self-test script.
+# Ensure bind (dig) is installed - used by the self-test script.
 if ! command -v dig > /dev/null 2>&1; then
     echo "Installing bind (dig)..."
     sudo pacman -S --noconfirm bind || die "Failed to install bind"
@@ -307,7 +307,7 @@ close_port_except_proxies tcp 538
 # no rule left, the zone's default target rejects it.
 close_port_except tcp 5380
 
-# Explicitly block DHCP -Technitium includes a DHCP server but it should
+# Explicitly block DHCP - Technitium includes a DHCP server but it should
 # never serve on this host; reject at the firewall regardless of app config.
 block_port udp 67
 block_port udp 68
