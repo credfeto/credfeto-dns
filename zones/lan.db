@@ -1,7 +1,7 @@
 $ORIGIN lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    41      ; serial
+    42      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -9,7 +9,8 @@ $TTL 3600
 )
 @ IN NS dns-server.
 
-firewall            IN A 192.168.27.1
+firewall            IN CNAME opnsense.network.lan.
+opnsense            IN CNAME opnsense.network.lan.
 stairs-01           IN CNAME stairs-01.network.lan.
 stairs-02           IN CNAME stairs-02.network.lan.
 office              IN CNAME office.network.lan.
@@ -26,43 +27,39 @@ dns-03              IN CNAME dns-03.dns.lan.
 dns-04              IN CNAME dns-04.dns.lan.
 dns-05              IN CNAME dns-05.dns.lan.
 dns-06              IN CNAME dns-06.dns.lan.
-proxmox-01          IN A 192.168.86.11
-proxmox-02          IN A 192.168.86.12
-proxmox-03          IN A 192.168.86.13
-proxmox-04          IN A 192.168.86.14
-proxmox-05          IN A 192.168.86.15
-proxmox-06          IN A 192.168.86.16
-xerox-b210-wired    IN A 192.168.66.75
-michelec320         IN A 192.168.66.11
-sql-server          IN A 192.168.130.254
-work                IN A 192.168.90.120
-defi                IN A 192.168.150.12
-notifications       IN A 192.168.150.15
+proxmox-01          IN CNAME proxmox-01.mgmt.lan. ; deprecated
+proxmox-02          IN CNAME proxmox-02.mgmt.lan. ; deprecated
+proxmox-03          IN CNAME proxmox-03.mgmt.lan. ; deprecated
+proxmox-04          IN CNAME proxmox-04.mgmt.lan. ; deprecated
+proxmox-05          IN CNAME proxmox-05.mgmt.lan. ; deprecated
+proxmox-06          IN CNAME proxmox-06.mgmt.lan. ; deprecated
+xerox-b210-wired    IN CNAME xerox-b210-wired.printers.lan. ; deprecated
+michelec320         IN CNAME michelec320.printers.lan. ; deprecated
+sql-server          IN CNAME sql-server.databases.lan. ; deprecated
+defi                IN CNAME defi.servers.lan. ; deprecated
+notifications       IN CNAME notifications.servers.lan. ; deprecated
 dispatcher          IN A 192.168.38.10
 git-01              IN A 192.168.39.11
 git-02              IN A 192.168.39.12
-dev-upgrader-01     IN A 192.168.180.20
-dev-upgrader-02     IN A 192.168.150.21
+dev-upgrader-01     IN CNAME dev-upgrader-01.dev.lan. ; deprecated
+dev-upgrader-02     IN CNAME dev-upgrader-02.servers.lan. ; deprecated
 memory              IN A 192.168.36.30
 trmnl               IN A 192.168.30.31
 oxidized            IN A 192.168.32.32
-linux-cache-01      IN A 192.168.210.200
-linux-cache-02      IN A 192.168.210.201
-monitoring          IN A 192.168.160.134
-development         IN A 192.168.180.176
-arch-vm-test        IN A 192.168.24.177
-proxy-01            IN A 192.168.140.250
-proxy-01            IN AAAA 2a02:8010:61d5:140::250
-proxy-02            IN A 192.168.140.251
-proxy-02            IN AAAA 2a02:8010:61d5:140::251
+linux-cache-01      IN CNAME linux-cache-01.linux.cache.lan. ; deprecated
+linux-cache-02      IN CNAME linux-cache-02.linux.cache.lan. ; deprecated
+monitoring          IN CNAME monitoring.mon.lan. ; deprecated
+development         IN CNAME development.dev.lan. ; deprecated
+arch-vm-test        IN CNAME arch-vm-test.testing.lan. ; deprecated
+proxy-01            IN CNAME proxy-01.dmz.lan. ; deprecated
+proxy-02            IN CNAME proxy-02.dmz.lan. ; deprecated
 keys                IN A 192.168.29.220
 docker-registry     IN A 192.168.33.202
 gickup              IN A 192.168.37.13
 audio-bookshelf     IN A 192.168.31.16
-dev-cache-01        IN A 192.168.200.100
-dev-cache-02        IN A 192.168.200.101
+dev-cache-01        IN CNAME dev-cache-01.dev.cache.lan. ; deprecated
+dev-cache-02        IN CNAME dev-cache-02.dev.cache.lan. ; deprecated
 immich              IN A 192.168.31.154
 netgear-proxmox-cluster IN CNAME netgear-proxmox-cluster.network.lan.
-familiar            IN A 192.168.190.129
-rotki               IN A 192.168.230.10
-rotki               IN AAAA 2a02:8010:61d5:230::10
+familiar            IN CNAME familiar.assist.lan. ; deprecated
+rotki               IN CNAME rotki.finance.lan. ; deprecated

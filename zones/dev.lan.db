@@ -1,0 +1,13 @@
+$ORIGIN dev.lan.
+$TTL 3600
+@ IN SOA dns-server. admin. (
+    1       ; serial
+    900     ; refresh
+    300     ; retry
+    604800  ; expire
+    300     ; minimum TTL
+)
+@ IN NS dns-server.
+
+dev-upgrader-01 IN A 192.168.180.20
+development     IN A 192.168.180.176
