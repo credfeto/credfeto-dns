@@ -17,7 +17,7 @@ DOH_PORT="443"
 DNS_PORT="53"
 
 # A minimal valid DNS query for "example.com A" in RFC 1035 wire format,
-# base64url-encoded (no padding) -used for DoH GET requests.
+# base64url-encoded (no padding) - used for DoH GET requests.
 # Wire bytes: txid=0x0001 flags=RD qdcount=1, www.example.com A IN
 DOH_QUERY="AAABAAABAAAAAAAAA3d3dwdleGFtcGxlA2NvbQAAAQAB"
 
@@ -48,19 +48,19 @@ echo "Self-test: ${HOST}"
 echo "--------------------------------------------"
 
 # ---------------------------------------------------------------------------
-# DNS -UDP (plain)
+# DNS - UDP (plain)
 # ---------------------------------------------------------------------------
 check "DNS UDP (port ${DNS_PORT})" \
     dig +short +time=5 +tries=1 @"${HOST}" -p "${DNS_PORT}" example.com A
 
 # ---------------------------------------------------------------------------
-# DNS -TCP
+# DNS - TCP
 # ---------------------------------------------------------------------------
 check "DNS TCP (port ${DNS_PORT})" \
     dig +short +time=5 +tries=1 +tcp @"${HOST}" -p "${DNS_PORT}" example.com A
 
 # ---------------------------------------------------------------------------
-# DNS-over-HTTPS -HTTP/1.1 and HTTP/2  (curl picks best of the two)
+# DNS-over-HTTPS - HTTP/1.1 and HTTP/2  (curl picks best of the two)
 # ---------------------------------------------------------------------------
 DOH_STATUS="$(curl -sk --http2 -o /dev/null -w "%{http_code}" \
     -H "Accept: application/dns-message" \
@@ -72,7 +72,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# DNS-over-HTTPS -HTTP/3
+# DNS-over-HTTPS - HTTP/3
 # ---------------------------------------------------------------------------
 DOH3_STATUS="$(curl -sk --http3-only -o /dev/null -w "%{http_code}" \
     -H "Accept: application/dns-message" \
@@ -84,7 +84,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# HTTPS -Admin UI (port 53443)
+# HTTPS - Admin UI (port 53443)
 # Technitium returns 200 or 302 on the root; either means the service is up.
 # ---------------------------------------------------------------------------
 ADMIN_STATUS="$(curl -sk -o /dev/null -w "%{http_code}" \
@@ -130,7 +130,7 @@ case "${HOST}" in
 esac
 
 # ---------------------------------------------------------------------------
-# DoH health-check endpoint -used by Traefik healthCheck
+# DoH health-check endpoint - used by Traefik healthCheck
 # GET /dns-query with no dns= param; Technitium 302-redirects non-DoH requests.
 # A 200 or 302 here means the listener is alive.
 # ---------------------------------------------------------------------------
