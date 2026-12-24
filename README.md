@@ -10,7 +10,7 @@ See `CHANGELOG.md` for release history and notable changes.
 - `firewall-cmd` (firewalld) for the inbound rules
 - `nft` (nftables) and `python3` for the egress table
 - `systemd`
-- Port 53 available on the host — disable the systemd-resolved stub listener if present:
+- Port 53 available on the host - disable the systemd-resolved stub listener if present:
 
   ```sh
   sudo systemctl disable --now systemd-resolved
@@ -33,7 +33,7 @@ runs hourly at minute 12. Old images are cleaned up after each update.
 
 ```sh
 cp scripts/.env.example scripts/.env
-# Leave DNS_API_TOKEN blank for now — fill it in after step 4
+# Leave DNS_API_TOKEN blank for now - fill it in after step 4
 ./install
 ```
 
@@ -182,7 +182,7 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 ```sh
 # Point a new subdomain at the proxy:
 cp zones/audiobookshelf.markridgwell.com.db zones/newservice.markridgwell.com.db
-# Edit the $ORIGIN line, commit, push — timer will import within 15 min.
+# Edit the $ORIGIN line, commit, push - timer will import within 15 min.
 ```
 
 **Changing a proxy IP:** There is no CNAME chain; each `<service>.markridgwell.com.db` hardcodes both proxy addresses directly, as do `proxy.markridgwell.com.db` and `dmz.lan.db`. Use `scripts/replace-proxy-ip` to update them all at once:
@@ -221,7 +221,7 @@ The required `PR: Zone Lint` workflow runs these on every pull request, together
 
 ## Security notes
 
-- The container uses `network_mode: host` — it binds directly to the host's network stack. Firewall rules are the primary access control.
+- The container uses `network_mode: host` - it binds directly to the host's network stack. Firewall rules are the primary access control.
 - DHCP ports 67/68 are explicitly rejected at the firewall even though Technitium's DHCP server is inactive by default.
 - Outbound traffic is deny-by-default with an explicit allow-list (see [Egress firewall](#egress-firewall)).
 - Recursion is limited to private ranges and the site's IPv6 prefix (`recursion=UseSpecifiedNetworkACL` in `scripts/server-settings.conf`, with the same ACL as a first-run default in `docker-compose.yml`), so this server is not an open resolver.
