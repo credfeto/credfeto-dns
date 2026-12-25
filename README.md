@@ -10,7 +10,7 @@ See `CHANGELOG.md` for release history and notable changes.
 - `firewall-cmd` (firewalld) for the inbound rules
 - `nft` (nftables) and `python3` for the egress table
 - `systemd`
-- Port 53 available on the host — disable the systemd-resolved stub listener if present:
+- Port 53 available on the host - disable the systemd-resolved stub listener if present:
 
   ```sh
   sudo systemctl disable --now systemd-resolved
@@ -33,7 +33,7 @@ runs hourly at minute 12. Old images are cleaned up after each update.
 
 ```sh
 cp scripts/.env.example scripts/.env
-# Leave DNS_API_TOKEN blank for now — fill it in after step 4
+# Leave DNS_API_TOKEN blank for now - fill it in after step 4
 ./install
 ```
 
@@ -139,13 +139,25 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 
 | File | Zone type | Purpose |
 | --- | --- | --- |
-| `lan.db` | Primary | `.lan` hostnames (Proxmox nodes, servers), plus CNAMEs to sub-zone hosts |
+| `lan.db` | Primary | `.lan` hostnames not yet in a VLAN zone (VLANs 29-39), plus CNAMEs to sub-zone hosts; the flat names of hosts moved into a VLAN zone are kept as deprecated CNAMEs |
 | `dns.lan.db` | Primary | DNS server hostnames |
 | `storage.lan.db` | Primary | Storage VLAN hosts (NASes) |
 | `iot.lan.db` | Primary | IoT VLAN hosts (VLAN 5, 192.168.34.0/24) |
 | `homeassistant.lan.db` | Primary | Home Assistant VLAN hosts (VLAN 35, 192.168.35.0/24): the gateway and Home Assistant |
 | `mainwired.lan.db` | Primary | MainWired VLAN hosts (VLAN 28, 192.168.28.0/24); so far the gateway and DHCP servers |
-| `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24); so far the DHCP servers |
+| `servers.lan.db` | Primary | Servers VLAN hosts (VLAN 3, 192.168.150.0/24): the DHCP servers and other servers |
+| `printers.lan.db` | Primary | Printers VLAN hosts (VLAN 4, 192.168.66.0/24) |
+| `work.lan.db` | Primary | Work VLAN hosts (VLAN 9, 192.168.90.0/24); the apex also holds the work host's A record, because this zone shadows the old flat `work.lan` name |
+| `mgmt.lan.db` | Primary | Management VLAN hosts (VLAN 12, 192.168.86.0/24): the Proxmox nodes |
+| `databases.lan.db` | Primary | Databases VLAN hosts (VLAN 13, 192.168.130.0/24) |
+| `dmz.lan.db` | Primary | DMZ VLAN hosts (VLAN 14, 192.168.140.0/24): the proxies |
+| `mon.lan.db` | Primary | Monitoring VLAN hosts (VLAN 16, 192.168.160.0/24) |
+| `dev.lan.db` | Primary | Development VLAN hosts (VLAN 18, 192.168.180.0/24) |
+| `assist.lan.db` | Primary | Assistant VLAN hosts (VLAN 19, 192.168.190.0/24) |
+| `dev.cache.lan.db` | Primary | Development cache VLAN hosts (VLAN 20, 192.168.200.0/24) |
+| `linux.cache.lan.db` | Primary | Linux cache VLAN hosts (VLAN 21, 192.168.210.0/24) |
+| `finance.lan.db` | Primary | Finance VLAN hosts (VLAN 23, 192.168.230.0/24) |
+| `testing.lan.db` | Primary | Testing VLAN hosts (VLAN 24, 192.168.24.0/24) |
 | `35.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Home Assistant VLAN 35, 192.168.35.0/24 |
 | `29.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Keys VLAN 29, 192.168.29.0/24 |
 | `31.168.192.in-addr.arpa.db` | Primary | Reverse (PTR) for the Media apps VLAN 31, 192.168.31.0/24 |
@@ -170,10 +182,10 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 ```sh
 # Point a new subdomain at the proxy:
 cp zones/audiobookshelf.markridgwell.com.db zones/newservice.markridgwell.com.db
-# Edit the $ORIGIN line, commit, push — timer will import within 15 min.
+# Edit the $ORIGIN line, commit, push - timer will import within 15 min.
 ```
 
-**Changing a proxy IP:** There is no CNAME chain; each `<service>.markridgwell.com.db` hardcodes both proxy addresses directly, as do `proxy.markridgwell.com.db` and `lan.db`. Use `scripts/replace-proxy-ip` to update them all at once:
+**Changing a proxy IP:** There is no CNAME chain; each `<service>.markridgwell.com.db` hardcodes both proxy addresses directly, as do `proxy.markridgwell.com.db` and `dmz.lan.db`. Use `scripts/replace-proxy-ip` to update them all at once:
 
 ```sh
 # Preview which zone files would change:
@@ -209,7 +221,7 @@ The required `PR: Zone Lint` workflow runs these on every pull request, together
 
 ## Security notes
 
-- The container uses `network_mode: host` — it binds directly to the host's network stack. Firewall rules are the primary access control.
+- The container uses `network_mode: host` - it binds directly to the host's network stack. Firewall rules are the primary access control.
 - DHCP ports 67/68 are explicitly rejected at the firewall even though Technitium's DHCP server is inactive by default.
 - Outbound traffic is deny-by-default with an explicit allow-list (see [Egress firewall](#egress-firewall)).
 - Recursion is limited to private ranges and the site's IPv6 prefix (`recursion=UseSpecifiedNetworkACL` in `scripts/server-settings.conf`, with the same ACL as a first-run default in `docker-compose.yml`), so this server is not an open resolver.

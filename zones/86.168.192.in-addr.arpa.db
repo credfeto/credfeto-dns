@@ -1,7 +1,7 @@
 $ORIGIN 86.168.192.in-addr.arpa.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    1       ; serial
+    2       ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -9,9 +9,9 @@ $TTL 3600
 )
 @ IN NS dns-server.
 
-11  IN PTR proxmox-01.lan.
-12  IN PTR proxmox-02.lan.
-13  IN PTR proxmox-03.lan.
-14  IN PTR proxmox-04.lan.
-15  IN PTR proxmox-05.lan.
-16  IN PTR proxmox-06.lan.
+11  IN PTR proxmox-01.mgmt.lan.
+12  IN PTR proxmox-02.mgmt.lan.
+13  IN PTR proxmox-03.mgmt.lan.
+14  IN PTR proxmox-04.mgmt.lan.
+15  IN PTR proxmox-05.mgmt.lan.
+16  IN PTR proxmox-06.mgmt.lan.

@@ -95,6 +95,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - Empty internal zone so *.internal lookups get a local NXDOMAIN, never forwarded upstream (#86)
 - check-zone-names rule 4: the internal sink zone may hold only SOA and NS
 - librisync.markridgwell.com internal zone pointing at the reverse proxies
+- Per-VLAN .lan forward zones for VLANs 4-24; moved flat names kept as deprecated CNAMEs - #61
 ### Fixed
 - Egress allows NextDNS by name (dns/steering.nextdns.io), so IPv4 fallback to it works - #83
 - `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry

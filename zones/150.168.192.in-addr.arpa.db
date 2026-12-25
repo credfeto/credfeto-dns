@@ -1,7 +1,7 @@
 $ORIGIN 150.168.192.in-addr.arpa.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    13      ; serial
+    14      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -9,9 +9,9 @@ $TTL 3600
 )
 @ IN NS dns-server.
 
-12  IN PTR defi.lan.
-15  IN PTR notifications.lan.
-21  IN PTR dev-upgrader-02.lan.
+12  IN PTR defi.servers.lan.
+15  IN PTR notifications.servers.lan.
+21  IN PTR dev-upgrader-02.servers.lan.
 61  IN PTR dhcp-01.servers.lan.
 62  IN PTR dhcp-02.servers.lan.
 63  IN PTR dhcp-03.servers.lan.
