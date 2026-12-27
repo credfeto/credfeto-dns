@@ -18,7 +18,9 @@
       "allowed": [],
       "blocked": [],
       "allowListUrls": [],
-      "blockListUrls": [],
+      "blockListUrls": [
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/doh-onlydomains.txt"
+      ],
       "allowedRegex": [],
       "blockedRegex": [
         "(^|-)live-[^.]*\\.([a-z0-9-]+\\.)?content\\.itv\\.com$",
