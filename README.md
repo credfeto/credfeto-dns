@@ -173,7 +173,7 @@ Zones are maintained as BIND-format `.db` files in `zones/`. Technitium writes i
 | `network.lan.db` | Primary | Network device hostnames (firewall, switches, access points) |
 | `orchestrator.lan.db` | Primary | Orchestrator hosts |
 | `<service>.markridgwell.com.db` | Override | Per-service A/AAAA → both proxy addresses (round-robin) |
-| `<resolver>.db` | Override | DoH resolver IP overrides (Cloudflare, Google, Quad9) |
+| `<resolver>.db` | Override | DoH resolver IP overrides (Cloudflare, Google, Quad9); REFUSED to the Media and IoT VLANs |
 
 **Split-brain DNS:** Each `<service>.markridgwell.com` is its own override zone (not a full `markridgwell.com` zone), so Cloudflare remains authoritative for all other names under `markridgwell.com`.
 

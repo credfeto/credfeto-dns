@@ -269,18 +269,19 @@ class RunTests(TestCase):
         self.assertIn("configure Old failed", err)
 
     def test_repository_advanced_blocking_config(self):
-        """Only the Media networks are grouped, and its regexes compile."""
-        loaded = apps.load_manifest(str(REPO_MANIFEST))
-        entry = next(
-            e for e in loaded["install"] if e["name"] == "Advanced Blocking"
-        )
-        config = json.loads(entry["config_text"])
+        """Media and IoT networks are grouped; the media regexes compile."""
+        config = repository_advanced_blocking_config()
         self.assertEqual(
-            {"192.168.15.0/24", "2a02:8010:61d5:15::/64"},
-            set(config["networkGroupMap"]),
+            {
+                "192.168.15.0/24": "media",
+                "2a02:8010:61d5:15::/64": "media",
+                "192.168.34.0/24": "iot",
+                "2a02:8010:61d5:34::/64": "iot",
+            },
+            config["networkGroupMap"],
         )
         self.assertEqual({}, config["localEndPointGroupMap"])
-        (group,) = config["groups"]
+        group = blocking_groups(config)["media"]
         self.assertTrue(group["blockAsNxDomain"])
         patterns = [re.compile(p) for p in group["blockedRegex"]]
         blocked = [
@@ -307,12 +308,46 @@ class RunTests(TestCase):
             with self.subTest(allowed=name):
                 self.assertFalse(any(p.search(name) for p in patterns))
 
+    def test_repository_iot_group_blocks_only_doh(self):
+        """The IoT group has the media shape, the DoH list and no regex."""
+        groups = blocking_groups(repository_advanced_blocking_config())
+        self.assertEqual(["media", "iot"], list(groups))
+        iot = groups["iot"]
+        self.assertEqual(list(groups["media"]), list(iot))
+        for key in ("enableBlocking", "blockAsNxDomain"):
+            self.assertIs(True, iot[key], key)
+        self.assertIs(True, iot["allowTxtBlockingReport"])
+        self.assertEqual(
+            groups["media"]["blockListUrls"], iot["blockListUrls"]
+        )
+        self.assertTrue(
+            iot["blockListUrls"][0].endswith("doh-onlydomains.txt")
+        )
+        lists = [k for k, v in iot.items() if isinstance(v, list)]
+        for key in lists:
+            if key != "blockListUrls":
+                self.assertEqual([], iot[key], key)
+
     def test_list_failure_changes_nothing(self):
         """If the apps cannot be listed, nothing else is called."""
         api = FakeApi(fail=["apps/list"])
         _, err = self.run_apps({"install": [app("A")]}, api)
         self.assertEqual([], api.calls)
         self.assertIn("could not list apps", err)
+
+
+def repository_advanced_blocking_config():
+    """The Advanced Blocking config the repository's manifest installs."""
+    loaded = apps.load_manifest(str(REPO_MANIFEST))
+    entry = next(
+        e for e in loaded["install"] if e["name"] == "Advanced Blocking"
+    )
+    return json.loads(entry["config_text"])
+
+
+def blocking_groups(config):
+    """An Advanced Blocking config's groups by name, in order."""
+    return {group["name"]: group for group in config["groups"]}
 
 
 class ApiTests(TestCase):

@@ -6,7 +6,9 @@
   "localEndPointGroupMap": {},
   "networkGroupMap": {
     "192.168.15.0/24": "media",
-    "2a02:8010:61d5:15::/64": "media"
+    "2a02:8010:61d5:15::/64": "media",
+    "192.168.34.0/24": "iot",
+    "2a02:8010:61d5:34::/64": "iot"
   },
   "groups": [
     {
@@ -29,6 +31,24 @@
         "^[0-9a-f]{32}\\.channel5\\.com$",
         "(^|\\.)ravm\\.tv$"
       ],
+      "regexAllowListUrls": [],
+      "regexBlockListUrls": [],
+      "adblockListUrls": []
+    },
+    {
+      "name": "iot",
+      "enableBlocking": true,
+      "allowTxtBlockingReport": true,
+      "blockAsNxDomain": true,
+      "blockingAddresses": [],
+      "allowed": [],
+      "blocked": [],
+      "allowListUrls": [],
+      "blockListUrls": [
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/doh-onlydomains.txt"
+      ],
+      "allowedRegex": [],
+      "blockedRegex": [],
       "regexAllowListUrls": [],
       "regexBlockListUrls": [],
       "adblockListUrls": []
