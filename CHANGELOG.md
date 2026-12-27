@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- IoT group blocks DoH hostnames; pinned resolver zones REFUSED to media and IoT (#137)
 - Media group blocks encrypted-DNS bypass hostnames (HaGeZi DoH list) (#133)
 - Home Assistant no longer has an IoT-address exception in the restricted-zone query ACL (#118)
 - Admin console (53443) and DoH (443 tcp/udp) accept only the two proxies at the host firewall

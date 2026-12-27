@@ -175,6 +175,21 @@ class Node:
         """The zone named in each zones/import call so far."""
         return [query["zone"][0] for query in self.imports()]
 
+    def query_access(self):
+        """{zone: its zones/options/set data} for the calls so far."""
+        access = {}
+        for line in self.calls.read_text(encoding="utf-8").splitlines():
+            call = json.loads(line)
+            if call["path"] != "/api/zones/options/set":
+                continue
+            fields = dict(
+                value.split("=", 1)
+                for option, value in call["options"]
+                if option == "--data-urlencode"
+            )
+            access[fields.pop("zone")] = fields
+        return access
+
     def imported_head(self):
         """The commit sync-zones recorded as imported, if any."""
         path = self.state_dir / "zones-imported-head"
@@ -349,6 +364,94 @@ class TimerRunTests(TestCase):
         result = self.node.sync()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(["network.lan"], self.node.imported_zones())
+
+
+RESOLVER_ZONES = (
+    "dns.google",
+    "dns.quad9.net",
+    "dns.adguard-dns.com",
+    "dns.opendns.com",
+    "1dot1dot1dot1.cloudflare-dns.com",
+    "family.cloudflare-dns.com",
+    "security.cloudflare-dns.com",
+    "mozilla.cloudflare-dns.com",
+)
+MEDIA_AND_IOT = (
+    "!192.168.15.0/24",
+    "!2a02:8010:61d5:15::/64",
+    "!192.168.34.0/24",
+    "!2a02:8010:61d5:34::/64",
+)
+ALLOWED = {"queryAccess": "Allow"}
+
+
+def network_acl(acl):
+    """A zone's options/set data for a specified network ACL."""
+    return {
+        "queryAccess": "UseSpecifiedNetworkACL",
+        "queryAccessNetworkACL": acl,
+    }
+
+
+class QueryAccessTests(TestCase):
+    """The query access sync-zones sets on each zone (#137)."""
+
+    def setUp(self):
+        self.node = Node(temporary_directory(self))
+        zones = {name: "" for name in RESOLVER_ZONES}
+        for name in (
+            "lan",
+            "dns.lan",
+            "dns.markridgwell.com",
+            "trmnl.markridgwell.com",
+            "be6f94.dns.nextdns.io",
+            "fcf757.dns.nextdns.io",
+            "cloudflare-dns.com",
+        ):
+            zones[name] = ""
+        self.node.create(zones)
+
+    def test_resolver_zones_are_refused_to_media_and_iot(self):
+        """Media and IoT are denied the pinned resolvers; others allowed."""
+        result = self.node.sync("--all")
+        self.assertEqual(0, result.returncode, result.stderr)
+        access = self.node.query_access()
+        expected = network_acl(",".join(MEDIA_AND_IOT + ("0.0.0.0/0", "::/0")))
+        for name in RESOLVER_ZONES:
+            self.assertEqual(expected, access[name], name)
+
+    def test_other_zones_keep_their_access(self):
+        """Internal zones stay restricted; NextDNS and the rest stay open."""
+        result = self.node.sync("--all")
+        self.assertEqual(0, result.returncode, result.stderr)
+        access = self.node.query_access()
+        for name in ("lan", "dns.lan", "dns.markridgwell.com"):
+            acl = access[name]["queryAccessNetworkACL"].split(",")
+            self.assertEqual(
+                "UseSpecifiedNetworkACL", access[name]["queryAccess"]
+            )
+            self.assertIn("!192.168.34.0/24", acl)
+            self.assertNotIn("!192.168.15.0/24", acl)
+        for name in (
+            "trmnl.markridgwell.com",
+            "be6f94.dns.nextdns.io",
+            "fcf757.dns.nextdns.io",
+            "cloudflare-dns.com",
+        ):
+            self.assertEqual(ALLOWED, access[name], name)
+
+    def test_access_is_set_on_a_run_with_no_zone_changes(self):
+        """A timer run that imports nothing still sets every zone's access."""
+        self.assertEqual(0, self.node.sync().returncode)
+        result = self.node.sync()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("no changes pulled, nothing to do", result.stdout)
+        self.assertEqual([], self.node.imported_zones())
+        access = self.node.query_access()
+        self.assertEqual(len(RESOLVER_ZONES) + 7, len(access))
+        self.assertEqual(
+            "UseSpecifiedNetworkACL", access["dns.google"]["queryAccess"]
+        )
 
 
 class DryRunTests(TestCase):
