@@ -8,7 +8,14 @@
     "192.168.15.0/24": "media",
     "2a02:8010:61d5:15::/64": "media",
     "192.168.34.0/24": "iot",
-    "2a02:8010:61d5:34::/64": "iot"
+    "2a02:8010:61d5:34::/64": "iot",
+    "0.0.0.0/0": "default",
+    "::/0": "default",
+    "192.168.42.0/24": "dns-servers",
+    "2a02:8010:61d5:42::/64": "dns-servers",
+    "127.0.0.0/8": "dns-servers",
+    "::1/128": "dns-servers",
+    "172.16.0.0/12": "dns-servers"
   },
   "groups": [
     {
@@ -47,6 +54,43 @@
       "blockListUrls": [
         "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/doh-onlydomains.txt"
       ],
+      "allowedRegex": [],
+      "blockedRegex": [],
+      "regexAllowListUrls": [],
+      "regexBlockListUrls": [],
+      "adblockListUrls": []
+    },
+    {
+      "name": "default",
+      "enableBlocking": true,
+      "allowTxtBlockingReport": true,
+      "blockAsNxDomain": true,
+      "blockingAddresses": [],
+      "allowed": [
+        "my.nextdns.io",
+        "api.nextdns.io"
+      ],
+      "blocked": [],
+      "allowListUrls": [],
+      "blockListUrls": [
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/doh-onlydomains.txt"
+      ],
+      "allowedRegex": [],
+      "blockedRegex": [],
+      "regexAllowListUrls": [],
+      "regexBlockListUrls": [],
+      "adblockListUrls": []
+    },
+    {
+      "name": "dns-servers",
+      "enableBlocking": false,
+      "allowTxtBlockingReport": true,
+      "blockAsNxDomain": true,
+      "blockingAddresses": [],
+      "allowed": [],
+      "blocked": [],
+      "allowListUrls": [],
+      "blockListUrls": [],
       "allowedRegex": [],
       "blockedRegex": [],
       "regexAllowListUrls": [],
