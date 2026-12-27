@@ -11,6 +11,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 
 ## [Unreleased]
 ### Security
+- Every client network blocks DoH hostnames; the DNS servers' own VLAN is exempt (#139)
 - IoT group blocks DoH hostnames; pinned resolver zones REFUSED to media and IoT (#137)
 - Media group blocks encrypted-DNS bypass hostnames (HaGeZi DoH list) (#133)
 - Home Assistant no longer has an IoT-address exception in the restricted-zone query ACL (#118)

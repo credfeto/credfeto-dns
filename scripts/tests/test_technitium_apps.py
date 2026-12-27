@@ -1,5 +1,6 @@
 """Tests for scripts/technitium-apps."""
 
+import ipaddress
 import json
 import re
 import shutil
@@ -269,7 +270,7 @@ class RunTests(TestCase):
         self.assertIn("configure Old failed", err)
 
     def test_repository_advanced_blocking_config(self):
-        """Media and IoT networks are grouped; the media regexes compile."""
+        """Every network is grouped; the media regexes compile."""
         config = repository_advanced_blocking_config()
         self.assertEqual(
             {
@@ -277,6 +278,13 @@ class RunTests(TestCase):
                 "2a02:8010:61d5:15::/64": "media",
                 "192.168.34.0/24": "iot",
                 "2a02:8010:61d5:34::/64": "iot",
+                "0.0.0.0/0": "default",
+                "::/0": "default",
+                "192.168.42.0/24": "dns-servers",
+                "2a02:8010:61d5:42::/64": "dns-servers",
+                "127.0.0.0/8": "dns-servers",
+                "::1/128": "dns-servers",
+                "172.16.0.0/12": "dns-servers",
             },
             config["networkGroupMap"],
         )
@@ -311,7 +319,9 @@ class RunTests(TestCase):
     def test_repository_iot_group_blocks_only_doh(self):
         """The IoT group has the media shape, the DoH list and no regex."""
         groups = blocking_groups(repository_advanced_blocking_config())
-        self.assertEqual(["media", "iot"], list(groups))
+        self.assertEqual(
+            ["media", "iot", "default", "dns-servers"], list(groups)
+        )
         iot = groups["iot"]
         self.assertEqual(list(groups["media"]), list(iot))
         for key in ("enableBlocking", "blockAsNxDomain"):
@@ -328,6 +338,63 @@ class RunTests(TestCase):
             if key != "blockListUrls":
                 self.assertEqual([], iot[key], key)
 
+    def test_repository_default_group_blocks_only_doh(self):
+        """The default group blocks DoH but keeps the NextDNS admin."""
+        groups = blocking_groups(repository_advanced_blocking_config())
+        default = groups["default"]
+        self.assertEqual(list(groups["media"]), list(default))
+        for key in ("enableBlocking", "blockAsNxDomain"):
+            self.assertIs(True, default[key], key)
+        self.assertIs(True, default["allowTxtBlockingReport"])
+        self.assertEqual(
+            groups["media"]["blockListUrls"], default["blockListUrls"]
+        )
+        self.assertEqual(
+            ["my.nextdns.io", "api.nextdns.io"], default["allowed"]
+        )
+        lists = [k for k, v in default.items() if isinstance(v, list)]
+        for key in lists:
+            if key not in ("blockListUrls", "allowed"):
+                self.assertEqual([], default[key], key)
+
+    def test_repository_dns_servers_group_blocks_nothing(self):
+        """The DNS servers' own group is off and has no lists."""
+        groups = blocking_groups(repository_advanced_blocking_config())
+        servers = groups["dns-servers"]
+        self.assertEqual(list(groups["media"]), list(servers))
+        self.assertIs(False, servers["enableBlocking"])
+        for key, value in servers.items():
+            if isinstance(value, list):
+                self.assertEqual([], value, key)
+
+    def test_repository_network_map_most_specific_wins(self):
+        """Each client resolves to the group of its longest prefix."""
+        config = repository_advanced_blocking_config()
+        self.assertLessEqual(
+            set(config["networkGroupMap"].values()),
+            set(blocking_groups(config)),
+        )
+        expected = {
+            "192.168.80.20": "default",
+            "192.168.90.20": "default",
+            "192.168.10.20": "default",
+            "2a02:8010:61d5:80::20": "default",
+            "192.168.15.20": "media",
+            "2a02:8010:61d5:15::20": "media",
+            "192.168.34.20": "iot",
+            "2a02:8010:61d5:34::20": "iot",
+            "192.168.42.11": "dns-servers",
+            "2a02:8010:61d5:42::11": "dns-servers",
+            "127.0.0.1": "dns-servers",
+            "::1": "dns-servers",
+            "172.17.0.2": "dns-servers",
+        }
+        for address, group in expected.items():
+            with self.subTest(address=address):
+                self.assertEqual(
+                    group, network_group(config["networkGroupMap"], address)
+                )
+
     def test_list_failure_changes_nothing(self):
         """If the apps cannot be listed, nothing else is called."""
         api = FakeApi(fail=["apps/list"])
@@ -343,6 +410,23 @@ def repository_advanced_blocking_config():
         e for e in loaded["install"] if e["name"] == "Advanced Blocking"
     )
     return json.loads(entry["config_text"])
+
+
+def network_group(network_group_map, address):
+    """The group Advanced Blocking picks: the longest matching prefix.
+
+    Mirrors GetGroupName in the app's App.cs, where a network of the
+    other address family never matches.
+    """
+    client = ipaddress.ip_address(address)
+    best = None
+    for text, group in network_group_map.items():
+        network = ipaddress.ip_network(text)
+        if network.version != client.version or client not in network:
+            continue
+        if best is None or network.prefixlen > best[0].prefixlen:
+            best = (network, group)
+    return None if best is None else best[1]
 
 
 def blocking_groups(config):
