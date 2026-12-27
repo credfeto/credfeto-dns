@@ -21,10 +21,12 @@ SCRIPTDIR="$(dirname "$(readlink -f "$0")")"
 BASEDIR="$(dirname "$SCRIPTDIR")"
 
 # --dry-run prints the server settings request configure_server would
-# send (token redacted) and the apps configure_apps manages, and exits
-# without calling the API or touching the repository.
+# send (token redacted), the names configure_blocked_domains blocks and
+# the apps configure_apps manages, and exits without calling the API or
+# touching the repository.
 if [ "${DRY_RUN}" = true ]; then
     "${SCRIPTDIR}/server-settings" --dry-run
+    "${SCRIPTDIR}/blocked-domains" --dry-run
     exec "${SCRIPTDIR}/technitium-apps" --dry-run
 fi
 
@@ -56,6 +58,19 @@ configure_server() {
         | curl -sf -k -X POST "${DNS_API_URL}/api/settings/set?token=${DNS_API_TOKEN}" --data-binary @- \
         > /dev/null \
         || echo "sync-zones: warning: server settings update failed" >&2
+}
+
+# Blocked zone: scripts/blocked-domains makes the server-level Blocked
+# zone exactly the names in scripts/blocked-domains.conf, adding the
+# missing ones and deleting any other, so a name removed from the conf
+# is unblocked on the next run. blockingType=NxDomain in the server
+# settings makes every blocked name answer NXDOMAIN locally. Failures
+# are warnings; the next run tries again.
+configure_blocked_domains() {
+    echo "sync-zones: configuring blocked domains..."
+    DNS_API_URL="${DNS_API_URL}" DNS_API_TOKEN="${DNS_API_TOKEN}" \
+        "${SCRIPTDIR}/blocked-domains" \
+        || echo "sync-zones: warning: blocked domains update failed" >&2
 }
 
 # Apps: scripts/technitium-apps installs, configures and removes the
@@ -183,6 +198,7 @@ import_zone() {
 
 if [ "${IMPORT_ALL}" = "true" ]; then
     configure_server
+    configure_blocked_domains
     configure_apps
     echo "sync-zones: importing all zones from ${BASEDIR}/zones/..."
     ERRORS=0
@@ -203,9 +219,10 @@ APPLIED_HEAD_FILE="${STATE_DIR}/applied-head"
 # Paths whose changes only take effect when ./update runs: the inbound
 # firewall rules (update), the egress table builder, its units and the
 # GitHub ranges it reads, the container definition, and the server
-# settings and apps that configure_server and configure_apps apply (via
-# sync-zones --all).
-HOST_CONFIG_PATHS="update docker-compose.yml scripts/egress scripts/dns-egress-refresh.service scripts/dns-egress-refresh.timer scripts/github-egress-ranges scripts/server-settings scripts/server-settings.conf scripts/technitium-apps scripts/technitium-apps.json scripts/log-exporter.json scripts/dns64.json scripts/dns-rebinding-protection.json scripts/advanced-blocking.json"
+# settings, blocked names and apps that configure_server,
+# configure_blocked_domains and configure_apps apply (via
+# sync-zones --all), with the API client they share.
+HOST_CONFIG_PATHS="update docker-compose.yml scripts/egress scripts/dns-egress-refresh.service scripts/dns-egress-refresh.timer scripts/github-egress-ranges scripts/server-settings scripts/server-settings.conf scripts/blocked-domains scripts/blocked-domains.conf scripts/technitium_api.py scripts/technitium-apps scripts/technitium-apps.json scripts/log-exporter.json scripts/dns64.json scripts/dns-rebinding-protection.json scripts/advanced-blocking.json"
 
 # Re-run ./update when the checkout holds host-config changes that were
 # never applied since the commit ./update last recorded. With no usable

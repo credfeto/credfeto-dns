@@ -44,13 +44,31 @@ The conf sets recursion too, so the conf is still what keeps it right afterwards
 
 Zones are synced from git, so no node should serve or accept zone transfers or NOTIFY. `scripts/server-settings` always sends `zoneTransferAllowedNetworks` and `notifyAllowedNetworks` cleared (the value `false`, which clears a list), whatever the conf says. A conf entry for either is ignored with a warning.
 
+## Blocked domains
+
+`scripts/blocked-domains.conf` is the whole server-level Blocked zone (Blocked in the web UI; the block lists in `blockListUrls` are separate). `scripts/blocked-domains` makes each node's Blocked zone match it on every `sync-zones --all` run, right after the server settings:
+
+- a name in the conf that the node lacks is added, in one `/api/blocked/import` call;
+- a name on the node that the conf does not list is deleted with `/api/blocked/delete`, so a name added only in the UI is removed, and removing a name from the conf unblocks it on the next run;
+- the node's list is read with `/api/blocked/export`; if that fails, nothing is changed. Any other failed call is a warning and the next run tries again. Technitium reports errors as HTTP 200 with `"status":"error"`, so every reply is checked for `"status":"ok"`;
+- an unreadable conf changes nothing; a conf with no names empties the zone.
+
+A blocked name covers itself and every name under it, for every client on every network, and is answered by the node itself. `blockingType=NxDomain` (pinned in the conf) makes the answer NXDOMAIN with the node's own SOA. The conf blocks the encrypted DNS canaries, so they are answered locally instead of by NextDNS (#135):
+
+| Name | Why |
+| --- | --- |
+| `use-application-dns.net` | Firefox turns automatic DNS-over-HTTPS off when it gets NXDOMAIN |
+| `mask.icloud.com`, `mask-h2.icloud.com` | Apple devices turn iCloud Private Relay off on this network when they get NXDOMAIN |
+
+`icloud.com` itself and its other names are not blocked. To check a node, `dig @127.0.0.1 use-application-dns.net A` must return NXDOMAIN with an authority SOA that is not `negative-caching.nextdns.io`; the same for the two Apple names. To roll back, remove the names from the conf and run `./scripts/sync-zones --all` (or wait for the sync timer).
+
 ## Checking a change
 
 ```sh
 ./scripts/sync-zones --dry-run
 ```
 
-This prints the request `configure_server` would send (the URL with the token redacted, then one setting per line), then the apps `configure_apps` would install or remove. It calls nothing and does not touch the repository. `./scripts/server-settings --dry-run --hostname dns-01` does the same for another node's name.
+This prints the request `configure_server` would send (the URL with the token redacted, then one setting per line), then the names `configure_blocked_domains` blocks, then the apps `configure_apps` would install or remove. It calls nothing and does not touch the repository. `./scripts/server-settings --dry-run --hostname dns-01` does the same for another node's name.
 
 ## Settings audit
 
@@ -94,6 +112,7 @@ This prints the request `configure_server` would send (the URL with the token re
 | --- | --- |
 | Zones and their records | `zones/*.db`, imported by `sync-zones` |
 | Per-zone query access | `set_query_access` in `scripts/sync-zones` |
+| Server-level Blocked zone | `scripts/blocked-domains.conf`, applied by `scripts/blocked-domains` (see [Blocked domains](#blocked-domains)) |
 | Apps, their versions and configs | `scripts/technitium-apps.json`, applied by `scripts/technitium-apps` (see [Apps](#apps)) |
 | Admin password, web service HTTPS and port, server domain | `docker-compose.yml` (first run only) |
 

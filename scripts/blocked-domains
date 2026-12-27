@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+# pylint: disable=invalid-name
+"""Make a node's Technitium Blocked zone match blocked-domains.conf.
+
+The conf is the whole Blocked zone (the server-level list under Blocked
+in the web UI, not the block lists): every name in the conf that the
+node lacks is added in one blocked/import call, and every name the node
+has that the conf does not list is deleted with blocked/delete. So a
+name removed from the conf, or added only in the web UI, is gone after
+the next run.
+
+The API URL and token come from the DNS_API_URL and DNS_API_TOKEN
+environment variables, which sync-zones sets from scripts/.env. If the
+node's list cannot be read, nothing is changed. Any other failed call
+is a warning: the rest still runs, and the next run tries again.
+--dry-run prints the names the conf blocks and calls nothing.
+"""
+
+import argparse
+import os
+import re
+import sys
+from urllib.request import urlopen
+
+from technitium_api import DEFAULT_API_URL, Api, ApiError
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+DEFAULT_CONF = os.path.join(SCRIPT_DIR, "blocked-domains.conf")
+
+LABEL = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
+NAME_PATTERN = re.compile(rf"^{LABEL}(?:\.{LABEL})*$")
+
+
+def warn(stream, message):
+    """Write one warning line to the given stream."""
+    stream.write(f"blocked-domains: warning: {message}\n")
+
+
+def normalise(name):
+    """Return a domain name lower-cased, with no trailing dot."""
+    return name.strip().rstrip(".").lower()
+
+
+def parse_conf(lines, err):
+    """Return the sorted, distinct domain names in conf lines.
+
+    Blank lines and anything after a # are ignored. A line that is not
+    a domain name is skipped with a warning.
+    """
+    names = set()
+    for number, raw in enumerate(lines, start=1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name = normalise(line)
+        if not NAME_PATTERN.match(name):
+            warn(err, f"line {number} is not a domain name, skipped: {line}")
+            continue
+        names.add(name)
+    return sorted(names)
+
+
+def plan(wanted, present):
+    """Return (to add, to delete), each sorted, to make present wanted."""
+    wanted = set(wanted)
+    present = set(present)
+    return sorted(wanted - present), sorted(present - wanted)
+
+
+def blocked_names(api):
+    """Return the set of names in the node's Blocked zone.
+
+    blocked/export lists every blocked name, one per line, as plain
+    text, which is flat where blocked/list is a tree to walk.
+    """
+    text = api.text("blocked/export")
+    return {normalise(line) for line in text.splitlines() if line.strip()}
+
+
+def run(wanted, api, streams):
+    """Add the missing names and delete the extra ones.
+
+    Returns the number of calls that failed.
+    """
+    out, err = streams
+    try:
+        present = blocked_names(api)
+    except ApiError as error:
+        warn(err, f"could not list blocked names, left unchanged: {error}")
+        return 1
+    to_add, to_delete = plan(wanted, present)
+    if not to_add and not to_delete:
+        out.write("blocked-domains: blocked zone already matches\n")
+        return 0
+    failed = 0
+    if to_add:
+        out.write(f"blocked-domains: blocking {', '.join(to_add)}...\n")
+        try:
+            api.call("blocked/import", blockedZones=",".join(to_add))
+        except ApiError as error:
+            warn(err, f"blocking {', '.join(to_add)} failed: {error}")
+            failed += 1
+    for name in to_delete:
+        out.write(f"blocked-domains: unblocking {name} (not in conf)...\n")
+        try:
+            api.call("blocked/delete", domain=name)
+        except ApiError as error:
+            warn(err, f"unblocking {name} failed: {error}")
+            failed += 1
+    return failed
+
+
+def dry_run_text(wanted):
+    """Return the names the conf blocks as readable text."""
+    lines = [f"block {name}" for name in wanted]
+    lines.append("unblock every other name in the Blocked zone")
+    return "".join(f"{line}\n" for line in lines)
+
+
+def build_parser():
+    """Return the command line parser."""
+    parser = argparse.ArgumentParser(
+        prog="blocked-domains",
+        description="Make the Technitium Blocked zone match the conf.",
+    )
+    parser.add_argument("--conf", default=DEFAULT_CONF)
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def read_conf(path, err):
+    """Return the names in the conf at path, or None if it is unreadable."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return parse_conf(handle.read().splitlines(), err)
+    except OSError as error:
+        err.write(f"blocked-domains: cannot read {path}: {error}\n")
+        return None
+
+
+def main(argv=None, streams=None, environ=None, opener=urlopen):
+    """Sync the Blocked zone; return 0, or 1 if the conf or token is bad.
+
+    An unreadable conf calls nothing, so it never empties the zone. A
+    failed API call is only a warning and still returns 0. streams (an
+    (out, err) pair) and environ (in place of os.environ) are for tests.
+    """
+    args = build_parser().parse_args(argv)
+    out, err = streams or (sys.stdout, sys.stderr)
+    wanted = read_conf(args.conf, err)
+    if wanted is None:
+        return 1
+    if args.dry_run:
+        out.write(dry_run_text(wanted))
+        return 0
+    settings = os.environ if environ is None else environ
+    if not settings.get("DNS_API_TOKEN"):
+        err.write("blocked-domains: DNS_API_TOKEN not set\n")
+        return 1
+    api = Api(
+        settings.get("DNS_API_URL") or DEFAULT_API_URL,
+        settings["DNS_API_TOKEN"],
+        opener,
+    )
+    run(wanted, api, (out, err))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
