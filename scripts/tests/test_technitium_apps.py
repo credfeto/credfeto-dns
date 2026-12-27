@@ -4,11 +4,12 @@ import json
 import re
 import shutil
 import tempfile
-from io import BytesIO, StringIO
+from io import StringIO
 from pathlib import Path
 from unittest import TestCase, main
 from urllib.parse import parse_qs, urlsplit
 
+from fake_api import FakeReply
 from script_loader import load_script
 
 REPO_MANIFEST = Path(__file__).resolve().parent.parent / "technitium-apps.json"
@@ -44,13 +45,6 @@ class FakeApi:
         if path in self.fail:
             raise apps.ApiError(f"{path}: boom")
         return {}
-
-
-class FakeReply(BytesIO):
-    """A urlopen reply holding a JSON document."""
-
-    def __init__(self, document):
-        super().__init__(json.dumps(document).encode("utf-8"))
 
 
 class VersionKeyTests(TestCase):
@@ -271,9 +265,7 @@ class RunTests(TestCase):
         _, err = self.run_apps(
             {"install": [app("Old", config_text="{}")]}, api
         )
-        self.assertEqual(
-            ["apps/config/set"], [path for path, _ in api.calls]
-        )
+        self.assertEqual(["apps/config/set"], [path for path, _ in api.calls])
         self.assertIn("configure Old failed", err)
 
     def test_repository_advanced_blocking_config(self):

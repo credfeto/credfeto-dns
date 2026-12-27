@@ -351,5 +351,24 @@ class TimerRunTests(TestCase):
         self.assertEqual(["network.lan"], self.node.imported_zones())
 
 
+class DryRunTests(TestCase):
+    """sync-zones --dry-run, run from the repository's own scripts."""
+
+    def test_dry_run_lists_the_blocked_domains(self):
+        """The Blocked zone names are printed and nothing is called."""
+        result = subprocess.run(
+            [str(SCRIPTS_DIR / "sync-zones"), "--dry-run"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        for name in ("use-application-dns.net", "mask.icloud.com"):
+            self.assertIn(f"block {name}\n", result.stdout)
+        self.assertIn("unblock every other name", result.stdout)
+        self.assertIn("/api/settings/set?token=<redacted>", result.stdout)
+
+
 if __name__ == "__main__":
     main()

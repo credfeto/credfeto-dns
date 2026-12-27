@@ -26,23 +26,18 @@ one app. --dry-run prints the manifest and calls nothing.
 import argparse
 import json
 import os
-import ssl
 import sys
-from urllib.parse import urlencode
 from urllib.request import urlopen
+
+import technitium_api
+from technitium_api import DEFAULT_API_URL, ApiError
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 DEFAULT_MANIFEST = os.path.join(SCRIPT_DIR, "technitium-apps.json")
-DEFAULT_API_URL = "https://localhost:53443"
-TIMEOUT_SECONDS = 120
 
 
 class ManifestError(Exception):
     """The manifest cannot be read or is not valid."""
-
-
-class ApiError(Exception):
-    """A Technitium API call failed or returned an error status."""
 
 
 def warn(stream, message):
@@ -137,36 +132,8 @@ def plan(manifest, installed, only=None):
     return actions
 
 
-class Api:
-    """A minimal client for the Technitium HTTP API."""
-
-    def __init__(self, url, token, opener=urlopen):
-        self.url = url.rstrip("/")
-        self.token = token
-        self.opener = opener
-        # The node's own API on localhost uses a self-signed certificate.
-        self.context = ssl.create_default_context()
-        self.context.check_hostname = False
-        self.context.verify_mode = ssl.CERT_NONE
-
-    def call(self, path, **params):
-        """POST params to an API path; return the response object."""
-        body = urlencode(params).encode("utf-8")
-        address = f"{self.url}/api/{path}?{urlencode({'token': self.token})}"
-        try:
-            with self.opener(
-                address,
-                data=body,
-                timeout=TIMEOUT_SECONDS,
-                context=self.context,
-            ) as reply:
-                document = json.load(reply)
-        except (OSError, ValueError) as error:
-            raise ApiError(f"{path}: {error}") from error
-        if document.get("status") != "ok":
-            message = document.get("errorMessage") or document.get("status")
-            raise ApiError(f"{path}: {message}")
-        return document.get("response") or {}
+class Api(technitium_api.Api):
+    """The Technitium HTTP API, with the app listing this script needs."""
 
     def installed(self):
         """Return {name: version} for every installed app."""
