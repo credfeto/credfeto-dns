@@ -1,17 +1,6 @@
 ---
 services:
 
-  watchtower:
-    image: nickfedor/watchtower:latest
-    container_name: watchtower
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-    restart: always
-    environment:
-      WATCHTOWER_NOTIFICATIONS_HOSTNAME: dns
-      WATCHTOWER_CLEANUP: "true"
-      WATCHTOWER_SCHEDULE: "${WATCHTOWER_SCHEDULE:-0 12 * * * *}"
-
   dns-server:
     image: docker.io/technitium/dns-server:latest
     container_name: dns-server

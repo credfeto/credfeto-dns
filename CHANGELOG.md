@@ -149,6 +149,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - All 36 proxy-fronted services resolve to both proxy-01 and proxy-02 (DNS round-robin)
 - Watchtower removes old images after updates and polls on an overridable cron schedule
 - Use the shared commit action instead of git-auto-commit-action in the egress ranges workflow
+- Replaced Watchtower with dns-update.timer, an hourly ./update at UPDATE_MINUTE (#143)
 ### Deprecated
 ### Removed
 - trmnl-assets is no longer open to the IoT VLAN; only the TRMNL server VM ever looks it up
