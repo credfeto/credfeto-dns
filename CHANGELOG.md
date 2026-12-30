@@ -24,6 +24,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - The proxies' Servers VLAN addresses are no longer trusted for egress, port 538 or the proxy ACL
 - The proxies' DMZ VLAN addresses are trusted for egress, port 538 and the reverse proxy ACL
 ### Added
+- office-24port switch records: 192.168.27.13 management, 192.168.2.6 5G, with PTRs (#145)
 - DoH canary names answered NXDOMAIN locally via a git-managed Blocked zone (#135)
 - dispatcher, git-01 and git-02 records on new VLANs 38 and 39, with their reverse zones (#130)
 - `homeassistant.lan` zone (VLAN 35) with IPv4 and IPv6 reverse zones for Home Assistant (#118)

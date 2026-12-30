@@ -1,7 +1,7 @@
 $ORIGIN network.lan.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    9       ; serial
+    10      ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -23,6 +23,11 @@ office     IN A 192.168.27.4
 office     IN A 192.168.2.4
 office-main  IN A 192.168.27.4
 office-5g     IN A 192.168.2.4
+
+office-24port       IN A 192.168.27.13
+office-24port       IN A 192.168.2.6
+office-24port-main  IN A 192.168.27.13
+office-24port-5g    IN A 192.168.2.6
 
 markbedroom    IN A 192.168.27.5
 markbedroom    IN A 192.168.2.5
