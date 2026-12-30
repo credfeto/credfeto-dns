@@ -1,7 +1,7 @@
 $ORIGIN 2.168.192.in-addr.arpa.
 $TTL 3600
 @ IN SOA dns-server. admin. (
-    2       ; serial
+    3       ; serial
     900     ; refresh
     300     ; retry
     604800  ; expire
@@ -13,3 +13,4 @@ $TTL 3600
 3   IN PTR stairs-02.network.lan.
 4   IN PTR office.network.lan.
 5   IN PTR markbedroom.network.lan.
+6   IN PTR office-24port.network.lan.
