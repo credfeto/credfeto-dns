@@ -25,9 +25,9 @@ cp .env.example .env
 # Edit .env and set a strong DNS_ADMIN_PASSWORD
 ```
 
-Optionally set `WATCHTOWER_SCHEDULE` in `.env` (6-field cron, seconds first) to
-override when Watchtower checks for image updates; the default `0 12 * * * *`
-runs hourly at minute 12. Old images are cleaned up after each update.
+Set `UPDATE_MINUTE` in `.env` to the minute past each hour at which this server
+updates its container image; give each DNS server a different minute (see
+[Scheduled updates](#scheduled-updates)).
 
 ### 2. Install the zone sync timer
 
@@ -45,7 +45,7 @@ This installs a systemd timer that runs `scripts/sync-zones` every 15 minutes.
 ./update
 ```
 
-This creates `/data/technitium/config` and `/data/technitium/logs`, starts the container, and ensures all firewall rules are in place.
+This creates `/data/technitium/config` and `/data/technitium/logs`, starts the container, ensures all firewall rules are in place, and installs `dns-update.timer`.
 
 ### 4. Generate an API token
 
@@ -71,7 +71,34 @@ The imported zones are persisted by Technitium in the same directory (as `.zone`
 ./update
 ```
 
-Pulls the latest repo changes, ensures the container is running, applies firewall rules, then imports all zones via `sync-zones --all`.
+Pulls the latest repo changes and the container image, recreates the container if its image or config changed, applies firewall rules, then imports all zones via `sync-zones --all`. `dns-update.timer` runs it hourly (see [Scheduled updates](#scheduled-updates)).
+
+### Scheduled updates
+
+`update` installs and enables `dns-update.timer`, which runs `update` as root through `dns-update.service` once an hour, at a fixed minute with no random delay. Nothing else updates the container image.
+
+Each run:
+
+1. Pulls the checkout (`git pull --ff-only`) and, when that brought new commits, re-runs the new `update` once.
+2. Pulls the image (`docker compose pull`) and runs `docker compose up -d --remove-orphans`, which recreates the container only when its image or config changed, then removes dangling images (`docker image prune -f`). A run with nothing new recreates nothing.
+3. When run by hand, or when the pull brought new commits, also applies the host config: certificate, egress table, inbound firewall rules, server settings, apps and every zone (`sync-zones --all`). A scheduled run with no new commits skips this, so it never reloads the firewall.
+4. Exits non-zero on any failure, so a failed run shows in `systemctl --failed`.
+
+A manual `update` (including the one `sync-zones` runs for host config changes) and the timer both hold `/run/dns-update.lock`, so they never overlap: a manual run while the timer's run is active stops with an error (`sync-zones` retries on its next run), and a timer run while a manual one is active is skipped. As root, `update` runs git as the checkout's owner.
+
+| Variable        | Required | Default                               | Description                                                        |
+|-----------------|----------|---------------------------------------|--------------------------------------------------------------------|
+| `UPDATE_MINUTE` | No       | minute of `WATCHTOWER_SCHEDULE`, `12` | Minute past each hour (`0`-`59`) at which `dns-update.timer` runs. |
+
+When `UPDATE_MINUTE` is unset, the minute comes from the minute field of an old `WATCHTOWER_SCHEDULE` still in `.env` (`0 17 * * * *` or `17 * * * *` gives minute `17`), so a server keeps its old Watchtower slot without an `.env` edit; with neither set, the timer runs at minute `12`, the old Watchtower default. Each of the six servers must have its own minute, so that no two restart Technitium together: two servers that both fall back to the default would update in the same minute. A schedule whose minute is not a single number (`*`, `*/5`, a list) stops `update` before it changes anything: set `UPDATE_MINUTE` instead. After changing `UPDATE_MINUTE`, run `./update` to apply it.
+
+To update by hand and check the timer:
+
+```sh
+./update
+systemctl list-timers dns-update.timer
+journalctl -u dns-update.service --since -1d
+```
 
 ### Zone changes
 
@@ -100,7 +127,7 @@ docker compose restart dns-server
 | Script | Purpose |
 | --- | --- |
 | `install` | Installs and enables the systemd timer for zone sync |
-| `update` | Full update: pull, start container, apply firewall rules |
+| `update` | Full update: pull repo and image, start container, apply firewall rules, install `dns-update.timer` |
 | `scripts/sync-zones` | Pull latest; import zones changed since the last fully imported commit via API, each one replacing the node's zone exactly. Refreshes the egress table first. If the pulled commits change host config (`update`, `docker-compose.yml`, `scripts/egress`, its units, `scripts/github-egress-ranges`, `scripts/server-settings`, `scripts/server-settings.conf`, `scripts/technitium-apps` or its JSON files) that hasn't been applied yet, it runs `./update` instead. `--all` imports every zone and applies the server settings and apps. `--dry-run` prints the server settings request and the app manifest without calling the API. |
 | `scripts/technitium-apps` | Installs, configures and removes the Technitium apps listed in `scripts/technitium-apps.json` (see [Apps](docs/server-settings.md#apps)). Called by `sync-zones --all`. |
 | `scripts/server-settings` | Builds the `/api/settings/set` request from `scripts/server-settings.conf` (see [Server settings](docs/server-settings.md)). Called by `sync-zones --all`; `--dry-run` prints it with the token redacted. |
@@ -231,7 +258,7 @@ The required `PR: Zone Lint` workflow runs these on every pull request, together
 
 ## Egress firewall
 
-The host's outbound traffic is filtered by one nftables table, `inet dns_egress`, which `scripts/egress` builds and loads. Technitium uses host networking, so its recursion, forwarding, blocklist downloads and log shipping all go through the table's `host_out` chain (the `output` hook). Watchtower, on a Docker bridge, is not filtered by it.
+The host's outbound traffic is filtered by one nftables table, `inet dns_egress`, which `scripts/egress` builds and loads. Technitium uses host networking, so its recursion, forwarding, blocklist downloads and log shipping all go through the table's `host_out` chain (the `output` hook), as do the Docker daemon's image pulls (through the proxies' registry mirror).
 
 - **Allowed:** DNS (53/tcp+udp) to any destination, since recursive resolution reaches every authoritative server; HTTPS (443/tcp) to the proxies (`192.168.140.250`, `192.168.140.251`, `2a02:8010:61d5:140::250`, `2a02:8010:61d5:140::251`), NextDNS, download.technitium.com, GitHub Pages (Fastly), GitHub's published ranges and the resolved addresses of github.com, cdn-mirror.chaotic.cx, pkgstats.archlinux.de and openpgpkey.archlinux.org; NTP to `192.168.42.1`; VictoriaLogs (9428/tcp) and syslog (514/udp) on `192.168.160.134`; ICMPv6, IGMP and DHCPv6. `scripts/egress` holds the list, and `docs/network/egress-whitelist.md` the reasons.
 - **Enforcement:** on by default: unmatched new connections are dropped. Set `DNS_EGRESS_ENFORCE=false` in `.env` for observation mode, where they are accepted. Any other value, or none, enforces. In both modes unmatched connections are logged with the kernel log prefix `dns-egress-unmatched:` (with a trailing space) (at most 30 a minute).

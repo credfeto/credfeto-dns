@@ -1,9 +1,37 @@
-#! /bin/sh
+#!/bin/sh
+
+# Brings the DNS server up to date with this repo and its images: pulls the
+# checkout (re-running itself once if that changed it), then pulls the images
+# and recreates only the containers whose image or config changed.
+#
+# Run it by hand as a user with sudo, or as root. dns-update.timer runs it as
+# root every hour at UPDATE_MINUTE (see README.md, "Scheduled updates"); this
+# script installs and enables that timer itself. A manual run and the timer
+# never overlap: both hold /run/dns-update.lock. scripts/sync-zones runs it as
+# well (as root, a manual run) when a pull brings host config changes.
+#
+# A run from the timer with no new commits only pulls the images, recreates
+# what changed and exits 0. A manual run, or any run that pulled new commits,
+# also applies the host config: certificate, egress table, inbound firewall
+# rules, server settings, apps and every zone. Any failure exits non-zero, so
+# a failed scheduled run shows in `systemctl --failed`.
+
+set -eu
 
 die() {
     echo
     echo "$@"
     exit 1
+}
+
+info() {
+    echo
+    echo "$@"
+}
+
+success() {
+    echo
+    echo "$@"
 }
 
 # FIREWALL_CHANGED tracks whether any permanent firewall config
@@ -20,8 +48,125 @@ finish_firewall() {
         FIREWALL_CHANGED=false
     fi
 }
-trap 'finish_firewall; exit 130' INT HUP TERM
-trap 'finish_firewall' EXIT
+
+is_root() {
+    [ "$(id -u)" -eq 0 ]
+}
+
+# Root (the timer) runs commands directly; anyone else goes through sudo.
+as_root() {
+    if is_root; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+# The last assignment of $1 in .env, trimmed and without surrounding quotes.
+env_value() {
+    grep -E "^[[:space:]]*$1[[:space:]]*=" "${ENV_FILE}" 2>/dev/null | tail -n 1 | cut -d= -f2- |
+        sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+# Prints the minute (00-59) dns-update.timer fires at: UPDATE_MINUTE, else the
+# minute field of the host's old WATCHTOWER_SCHEDULE (a 6-field cron with
+# seconds, "0 17 * * * *", or a 5-field one, "17 * * * *"), so a host keeps its
+# old slot without an .env edit; else DEFAULT_UPDATE_MINUTE.
+update_minute() {
+    minute="$(env_value UPDATE_MINUTE)"
+    source_name="UPDATE_MINUTE"
+
+    if [ -z "${minute}" ]; then
+        schedule="$(env_value WATCHTOWER_SCHEDULE)"
+        source_name="WATCHTOWER_SCHEDULE"
+
+        # The fields hold '*', which must not glob.
+        set -f
+        # shellcheck disable=SC2086 # intentional word splitting into the cron fields
+        set -- ${schedule}
+        set +f
+
+        case "$#" in
+            6) minute="$2" ;;
+            5) minute="$1" ;;
+            0) minute="" ;;
+            *) die "WATCHTOWER_SCHEDULE in ${ENV_FILE} is not a 5 or 6 field cron expression - set UPDATE_MINUTE" ;;
+        esac
+    fi
+
+    if [ -z "${minute}" ]; then
+        minute="${DEFAULT_UPDATE_MINUTE}"
+        source_name="the default"
+    fi
+
+    case "${minute}" in
+        [0-9]) minute="0${minute}" ;;
+        [0-5][0-9]) ;;
+        *) die "The update minute from ${source_name} is '${minute}', not a single minute 0-59 - set UPDATE_MINUTE in ${ENV_FILE}" ;;
+    esac
+
+    printf '%s\n' "${minute}"
+}
+
+# Runs git in the checkout. As root, git runs as the checkout's owner, so a
+# scheduled pull neither trips git's safe.directory ownership check nor leaves
+# root-owned files in .git that a later pull by that user could not replace.
+repo_git() {
+    if is_root && [ "${REPO_OWNER}" != "root" ]; then
+        command -v runuser >/dev/null 2>&1 || die "runuser is required to run git as ${REPO_OWNER}"
+        owner_home="$(getent passwd "${REPO_OWNER}" | cut -d: -f6)"
+        [ -n "${owner_home}" ] || die "Could not find the home directory of ${REPO_OWNER}"
+        runuser -u "${REPO_OWNER}" -- env HOME="${owner_home}" git -C "${BASEDIR}" "$@"
+    else
+        git -C "${BASEDIR}" "$@"
+    fi
+}
+
+# Installs a unit file when it differs from the installed one. Prints its name
+# when it changed.
+install_unit() {
+    source_file="$1"
+    unit="$2"
+    target="${SYSTEMD_DIR}/${unit}"
+
+    if [ -f "${target}" ] && cmp -s "${source_file}" "${target}"; then
+        return
+    fi
+
+    as_root install -m 644 "${source_file}" "${target}" || die "Failed to install ${target}"
+    printf '%s\n' "${unit}"
+}
+
+ensure_update_timer() {
+    minute="$(update_minute)"
+
+    as_root ln -sfn "${SELF}" "${UPDATE_LINK}" || die "Failed to link ${UPDATE_LINK}"
+
+    timer_tmp="$(mktemp "${TMPDIR:-/tmp}/dns-update.timer.XXXXXX")" || die "Failed to create a temporary file"
+    trap 'rm -f "${timer_tmp}"' EXIT HUP INT TERM
+    sed -e "s|@UPDATE_MINUTE@|${minute}|g" "${BASEDIR}/systemd/dns-update.timer" > "${timer_tmp}" ||
+        die "Failed to render dns-update.timer"
+
+    changed="$(install_unit "${BASEDIR}/systemd/dns-update.service" dns-update.service)"
+    changed="${changed}$(install_unit "${timer_tmp}" dns-update.timer)"
+
+    rm -f "${timer_tmp}"
+    trap - EXIT HUP INT TERM
+
+    if [ -n "${changed}" ]; then
+        info "Installing dns-update.timer (hourly at minute ${minute})"
+        as_root systemctl daemon-reload || die "Failed to reload systemd"
+        as_root systemctl enable dns-update.timer >/dev/null 2>&1 || die "Failed to enable dns-update.timer"
+        # Restarting the timer leaves a running dns-update.service alone.
+        as_root systemctl restart dns-update.timer || die "Failed to start dns-update.timer"
+        return
+    fi
+
+    as_root systemctl is-enabled --quiet dns-update.timer ||
+        as_root systemctl enable dns-update.timer >/dev/null 2>&1 || die "Failed to enable dns-update.timer"
+    as_root systemctl is-active --quiet dns-update.timer ||
+        as_root systemctl start dns-update.timer || die "Failed to start dns-update.timer"
+}
 
 allow_port() {
     PROTO="$1"
@@ -91,7 +236,7 @@ port_accepts_except() {
             *" accept"*) ;;
             *) continue ;;
         esac
-        SOURCE="$(printf '%s\n' "${RULE}" | sed -n 's/.*source address="\([^"]*\)".*/\1/p')"
+        SOURCE="$(printf '%s\n' "${RULE}" | sed -n 's/.* source address=//p' | cut -d \" -f 2)"
         KEEP=false
         for ADDR in "$@"; do
             if [ "${SOURCE}" = "${ADDR}" ]; then
@@ -151,22 +296,40 @@ block_port() {
     fi
 }
 
-env_value() {
-    grep -E "^[[:space:]]*$1[[:space:]]*=" "${ENV_FILE}" | tail -n 1 | cut -d= -f2- | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
-}
+SELF="$(readlink -f "$0")"
+BASEDIR="$(dirname "${SELF}")"
+ENV_FILE="${BASEDIR}/.env"
+# Keep in sync with systemd/dns-update.service.
+LOCK_FILE="/run/dns-update.lock"
+UPDATE_LINK="/usr/local/sbin/dns-update"
+SYSTEMD_DIR="/etc/systemd/system"
+DEFAULT_UPDATE_MINUTE="12"
 
-BASEDIR="$(dirname "$(readlink -f "$0")")"
+# --- One run at a time. dns-update.service takes the lock itself and sets
+# DNS_UPDATE_LOCKED; a manual run takes it here and runs this script again
+# under it.
+if [ "${DNS_UPDATE_LOCKED:-}" != "1" ]; then
+    command -v flock >/dev/null 2>&1 || die "flock is required"
+
+    if ! is_root; then
+        # Only root can create files in /run; anyone can lock an existing one.
+        command -v sudo >/dev/null 2>&1 || die "sudo is required"
+        sudo touch "${LOCK_FILE}" || die "Failed to create ${LOCK_FILE}"
+    fi
+
+    lock_status=0
+    DNS_UPDATE_LOCKED=1 flock -n -E 75 "${LOCK_FILE}" "${SELF}" "$@" || lock_status=$?
+    [ "${lock_status}" -ne 75 ] || die "Another update is already running (${LOCK_FILE} is locked)"
+    exit "${lock_status}"
+fi
+
+info "Script dir: ${BASEDIR}"
+
+cd "${BASEDIR}" || die "Could not change to ${BASEDIR}"
 
 # Keep in sync with scripts/sync-zones.
 APPLIED_HEAD_FILE="/var/lib/credfeto-adguard-home/applied-head"
 
-# docker compose (below) resolves docker-compose.yml relative to the
-# current working directory, not BASEDIR - without this, running the
-# script via an absolute/relative path from elsewhere fails with "no
-# configuration file provided".
-cd "${BASEDIR}" || die "Could not cd to ${BASEDIR}"
-
-ENV_FILE="${BASEDIR}/.env"
 if [ ! -f "${ENV_FILE}" ]; then
     die "No .env file found at ${ENV_FILE}. Create one with DNS_ADMIN_PASSWORD=<password>"
 fi
@@ -182,14 +345,53 @@ DNS_EGRESS_ENFORCE="$(env_value DNS_EGRESS_ENFORCE)"
 # but accepted) when validating a new node or diagnosing a gap.
 DNS_EGRESS_ENFORCE="${DNS_EGRESS_ENFORCE:-true}"
 
-git -C "${BASEDIR}" pull
+command -v git >/dev/null 2>&1 || die "git is required"
+command -v docker >/dev/null 2>&1 || die "docker is required"
+is_root || command -v sudo >/dev/null 2>&1 || die "sudo is required"
 
-sudo mkdir -p /data/technitium/config /data/technitium/logs
+REPO_OWNER="$(stat -c %U "${BASEDIR}/.git")" || die "Could not find the owner of ${BASEDIR}/.git"
+
+# --- Pull the checkout; a run that changed it re-runs itself once, so the
+# rest of the run is the new script.
+if [ "${DNS_UPDATE_PULLED:-}" != "1" ]; then
+    info "Updating repo"
+    before="$(repo_git rev-parse HEAD)" || die "Failed to read the current commit"
+    repo_git pull --ff-only --quiet || die "Failed to pull latest changes"
+    after="$(repo_git rev-parse HEAD)" || die "Failed to read the current commit"
+
+    if [ "${before}" != "${after}" ]; then
+        info "Repo updated from ${before} to ${after}; re-running the new ./update"
+        exec env DNS_UPDATE_PULLED=1 DNS_UPDATE_CHANGED=1 "${SELF}" "$@"
+    fi
+fi
+
+# Fail before changing anything when the timer's minute is invalid.
+update_minute >/dev/null || exit 1
+
+# --- A scheduled run with no new commits only brings the containers up to
+# date: up -d recreates only those whose image or config changed, and
+# --remove-orphans removes containers of services no longer in
+# docker-compose.yml (the old watchtower). Everything below it (host config
+# and the full zone import) runs on a manual run or when the repo changed.
+if [ "${DNS_UPDATE_CHANGED:-}" != "1" ] && [ "${DNS_UPDATE_TRIGGER:-manual}" = "timer" ]; then
+    info "Updating the containers"
+    as_root docker compose pull --quiet || die "Could not pull the container images"
+    as_root docker compose up -d --remove-orphans || die "Could not start container"
+    as_root docker image prune -f > /dev/null || die "Could not prune dangling images"
+    ensure_update_timer
+    success "Update complete"
+    exit 0
+fi
+
+trap 'finish_firewall; exit 130' INT HUP TERM
+trap 'finish_firewall' EXIT
+
+as_root mkdir -p /data/technitium/config /data/technitium/logs
 
 # Ensure bind (dig) is installed - used by the self-test script.
 if ! command -v dig > /dev/null 2>&1; then
     echo "Installing bind (dig)..."
-    sudo pacman -S --noconfirm bind || die "Failed to install bind"
+    as_root pacman -S --noconfirm bind || die "Failed to install bind"
 fi
 
 # Generate self-signed TLS certificate for DNS-over-HTTPS if not present.
@@ -199,32 +401,36 @@ CERT_FILE="/data/technitium/config/cert.pfx"
 CERT_GENERATED=false
 if [ ! -f "${CERT_FILE}" ]; then
     echo "Generating self-signed TLS certificate for DNS-over-HTTPS..."
-    TMPDIR="$(mktemp -d)"
-    HOSTNAME="$(cat /etc/hostname 2>/dev/null || echo dns-server)"
+    CERT_TMP="$(mktemp -d)"
+    CERT_HOST="$(cat /etc/hostname 2>/dev/null || echo dns-server)"
     openssl req -x509 -newkey rsa:2048 \
-        -keyout "${TMPDIR}/key.pem" -out "${TMPDIR}/cert.pem" \
+        -keyout "${CERT_TMP}/key.pem" -out "${CERT_TMP}/cert.pem" \
         -days 3650 -nodes \
-        -subj "/CN=${HOSTNAME}" \
+        -subj "/CN=${CERT_HOST}" \
         2>/dev/null
     openssl pkcs12 -export \
-        -out "${TMPDIR}/cert.pfx" \
-        -inkey "${TMPDIR}/key.pem" \
-        -in "${TMPDIR}/cert.pem" \
+        -out "${CERT_TMP}/cert.pfx" \
+        -inkey "${CERT_TMP}/key.pem" \
+        -in "${CERT_TMP}/cert.pem" \
         -passout pass: \
         2>/dev/null
-    sudo install -m 640 -o root -g root "${TMPDIR}/cert.pfx" "${CERT_FILE}"
-    rm -rf "${TMPDIR}"
+    as_root install -m 640 -o root -g root "${CERT_TMP}/cert.pfx" "${CERT_FILE}"
+    rm -rf "${CERT_TMP}"
     echo "Certificate generated at ${CERT_FILE}"
     CERT_GENERATED=true
 fi
 
-docker compose up -d --remove-orphans || die "Could not start container"
+as_root docker compose pull --quiet || die "Could not pull the container images"
+as_root docker compose up -d --remove-orphans || die "Could not start container"
+# Watchtower used to remove the image a pull replaced; prune only dangling
+# images, so nothing in use and nothing tagged is removed.
+as_root docker image prune -f > /dev/null || die "Could not prune dangling images"
 
 # If the cert was freshly generated the DoH/DoT listener won't have bound port 443
 # (Technitium only reads the cert path at startup). Force a restart so it picks it up.
 if [ "${CERT_GENERATED}" = "true" ]; then
     echo "Restarting container so DoH/DoT listener picks up new certificate..."
-    docker compose restart || die "Could not restart container"
+    as_root docker compose restart || die "Could not restart container"
 fi
 
 
@@ -242,15 +448,15 @@ EGRESS_ENFORCE="true"
 if [ "${DNS_EGRESS_ENFORCE}" = "false" ]; then
     EGRESS_ENFORCE="false"
 fi
-sudo install -m 755 "${BASEDIR}/scripts/egress" /usr/local/bin/dns-egress || die "Failed to install dns-egress"
-sudo install -d -m 755 /usr/local/share/credfeto-adguard-home
-sudo install -m 644 "${BASEDIR}/scripts/github-egress-ranges" /usr/local/share/credfeto-adguard-home/github-egress-ranges \
+as_root install -m 755 "${BASEDIR}/scripts/egress" /usr/local/bin/dns-egress || die "Failed to install dns-egress"
+as_root install -d -m 755 /usr/local/share/credfeto-adguard-home
+as_root install -m 644 "${BASEDIR}/scripts/github-egress-ranges" /usr/local/share/credfeto-adguard-home/github-egress-ranges \
     || die "Failed to install github-egress-ranges"
-sudo install -d -m 755 "${EGRESS_STATE_DIR}"
-printf '%s\n' "${EGRESS_ENFORCE}" | sudo tee "${EGRESS_STATE_DIR}/egress-enforce" > /dev/null \
+as_root install -d -m 755 "${EGRESS_STATE_DIR}"
+printf '%s\n' "${EGRESS_ENFORCE}" | as_root tee "${EGRESS_STATE_DIR}/egress-enforce" > /dev/null \
     || die "Could not write ${EGRESS_STATE_DIR}/egress-enforce"
-sudo /usr/local/bin/dns-egress || die "Failed to load the egress table; the previous egress rules are unchanged"
-sudo nft list table inet dns_egress > /dev/null 2>&1 || die "Table inet dns_egress is not loaded; the previous egress rules are unchanged"
+as_root /usr/local/bin/dns-egress || die "Failed to load the egress table; the previous egress rules are unchanged"
+as_root nft list table inet dns_egress > /dev/null 2>&1 || die "Table inet dns_egress is not loaded; the previous egress rules are unchanged"
 
 # The refresh unit runs dns-egress at boot (before Docker starts) and every
 # 2 minutes from its timer. Let a refresh that is already running finish
@@ -259,14 +465,14 @@ for _ in $(seq 1 120); do
     [ "$(systemctl show -p ActiveState --value dns-egress-refresh.service 2> /dev/null)" = "activating" ] || break
     sleep 1
 done
-sudo install -m 644 "${BASEDIR}/scripts/dns-egress-refresh.service" /etc/systemd/system/dns-egress-refresh.service
-sudo install -m 644 "${BASEDIR}/scripts/dns-egress-refresh.timer" /etc/systemd/system/dns-egress-refresh.timer
-sudo rm -f /usr/local/bin/refresh-egress-ipsets
-sudo systemctl daemon-reload
-sudo systemctl enable dns-egress-refresh.service dns-egress-refresh.timer > /dev/null 2>&1
+as_root install -m 644 "${BASEDIR}/scripts/dns-egress-refresh.service" /etc/systemd/system/dns-egress-refresh.service
+as_root install -m 644 "${BASEDIR}/scripts/dns-egress-refresh.timer" /etc/systemd/system/dns-egress-refresh.timer
+as_root rm -f /usr/local/bin/refresh-egress-ipsets
+as_root systemctl daemon-reload
+as_root systemctl enable dns-egress-refresh.service dns-egress-refresh.timer > /dev/null 2>&1
 # restart, not just enable --now: an already-active timer would keep its
 # old (possibly stalled) schedule instead of picking up the new unit.
-sudo systemctl restart dns-egress-refresh.timer
+as_root systemctl restart dns-egress-refresh.timer
 
 # Admin UI (HTTPS web console, 53443): the proxies only
 # (https://dns-0N.markridgwell.com). On-box scripts use https://localhost:53443,
@@ -287,8 +493,8 @@ allow_port_from_proxies udp 443
 close_port_except_proxies tcp 443
 close_port_except_proxies udp 443
 # 443 opened zone-wide through the https service would bypass the rules above.
-if sudo firewall-cmd --permanent --query-service=https > /dev/null 2>&1; then
-    sudo firewall-cmd --permanent --remove-service=https > /dev/null || die "Failed to remove the https service"
+if as_root firewall-cmd --permanent --query-service=https > /dev/null 2>&1; then
+    as_root firewall-cmd --permanent --remove-service=https > /dev/null || die "Failed to remove the https service"
     FIREWALL_CHANGED=true
 fi
 
@@ -318,15 +524,15 @@ block_port udp 68
 # block-everything table behind. The reload in finish_firewall below
 # removes them, together with any inbound rule change, in one go; after
 # that nothing here reloads firewalld for egress.
-if sudo firewall-cmd --state > /dev/null 2>&1; then
-    if sudo firewall-cmd --permanent --info-policy=dns-egress > /dev/null 2>&1; then
-        sudo firewall-cmd --permanent --delete-policy=dns-egress > /dev/null || die "Failed to delete the dns-egress policy"
+if as_root firewall-cmd --state > /dev/null 2>&1; then
+    if as_root firewall-cmd --permanent --info-policy=dns-egress > /dev/null 2>&1; then
+        as_root firewall-cmd --permanent --delete-policy=dns-egress > /dev/null || die "Failed to delete the dns-egress policy"
         FIREWALL_CHANGED=true
     fi
-    for IPSET in $(sudo firewall-cmd --permanent --get-ipsets); do
+    for IPSET in $(as_root firewall-cmd --permanent --get-ipsets); do
         case "${IPSET}" in
             dns-egress-*)
-                sudo firewall-cmd --permanent --delete-ipset="${IPSET}" > /dev/null || die "Failed to delete ipset ${IPSET}"
+                as_root firewall-cmd --permanent --delete-ipset="${IPSET}" > /dev/null || die "Failed to delete ipset ${IPSET}"
                 FIREWALL_CHANGED=true
                 ;;
         esac
@@ -344,27 +550,38 @@ assert_port_closed_except tcp 5380
 assert_port_closed_except udp 443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
 assert_port_closed_except tcp 53443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
 assert_port_closed_except tcp 443 192.168.140.250 192.168.140.251 2a02:8010:61d5:140::250 2a02:8010:61d5:140::251
-if sudo firewall-cmd --query-service=https > /dev/null 2>&1; then
+if as_root firewall-cmd --query-service=https > /dev/null 2>&1; then
     die "The https service (443) is open zone-wide in the running firewall"
 fi
-FIREWALL_ZONE="$(sudo firewall-cmd --get-default-zone)" || die "Failed to read the default firewall zone"
-FIREWALL_TARGET="$(sudo firewall-cmd --permanent --zone="${FIREWALL_ZONE}" --get-target)" || die "Failed to read the target of zone ${FIREWALL_ZONE}"
+FIREWALL_ZONE="$(as_root firewall-cmd --get-default-zone)" || die "Failed to read the default firewall zone"
+FIREWALL_TARGET="$(as_root firewall-cmd --permanent --zone="${FIREWALL_ZONE}" --get-target)" || die "Failed to read the target of zone ${FIREWALL_ZONE}"
 if [ "${FIREWALL_TARGET}" = "ACCEPT" ]; then
     die "Firewall zone ${FIREWALL_ZONE} accepts everything (target ACCEPT), so closed ports are still open"
 fi
 
 # A firewalld reload leaves other tables alone; confirm the egress table
 # is still loaded (dns-egress reloads it if not, and is a no-op otherwise).
-sudo /usr/local/bin/dns-egress || die "Failed to load the egress table"
-sudo nft list table inet dns_egress > /dev/null 2>&1 || die "Table inet dns_egress is not loaded"
+as_root /usr/local/bin/dns-egress || die "Failed to load the egress table"
+as_root nft list table inet dns_egress > /dev/null 2>&1 || die "Table inet dns_egress is not loaded"
 
-"${BASEDIR}/scripts/sync-zones" --all || die "Zone import failed"
+# As root, sync-zones' own git calls (rev-parse) need the checkout marked
+# safe when another user owns it; repo_git covers this script's git calls.
+if is_root && [ "${REPO_OWNER}" != "root" ]; then
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="${BASEDIR}" \
+        "${BASEDIR}/scripts/sync-zones" --all || die "Zone import failed"
+else
+    "${BASEDIR}/scripts/sync-zones" --all || die "Zone import failed"
+fi
 
 # Record the commit whose host config (firewall/egress, compose, timers)
 # is now live. scripts/sync-zones compares against this after each pull
 # and re-runs ./update when a pulled commit changed any of that config,
 # so fixes such as new egress allow-list entries don't sit in the
 # checkout unapplied until someone runs ./update by hand.
-sudo mkdir -p "$(dirname "${APPLIED_HEAD_FILE}")"
-git -C "${BASEDIR}" rev-parse HEAD | sudo tee "${APPLIED_HEAD_FILE}" > /dev/null \
+as_root mkdir -p "$(dirname "${APPLIED_HEAD_FILE}")"
+repo_git rev-parse HEAD | as_root tee "${APPLIED_HEAD_FILE}" > /dev/null \
     || die "Could not record applied commit in ${APPLIED_HEAD_FILE}"
+
+ensure_update_timer
+
+success "Update complete"

@@ -9,7 +9,7 @@ Status: **ENFORCED** on all six nodes. The rules are one nftables table,
 `inet dns_egress`, built and loaded by `scripts/egress` (installed as
 `/usr/local/bin/dns-egress`), with one chain, `host_out`, on the `output`
 hook. Technitium uses host networking, so all of its traffic goes through
-that chain; Watchtower, on a Docker bridge, is not filtered by it. The
+that chain, as do the Docker daemon's image pulls. The
 allow-list in `scripts/egress` is the source of truth; the sections below
 record why each destination is on it.
 
@@ -81,16 +81,15 @@ run (see [Server settings](../server-settings.md)):
   now removed (adblockplusrules#622 closed as not planned). The Fastly
   allow rule exists solely for `abp.markridgwell.com`, and goes away
   entirely once adblockplusrules#623 (local serving) lands.
-- `watchtower` - checks for image updates hourly at minute 12
-  (`WATCHTOWER_SCHEDULE`, default `0 12 * * * *`, overridable via `.env`). **Confirmed not direct-to-internet:**
+- Image updates - `dns-update.timer` runs `./update` (`docker compose pull`)
+  hourly at `UPDATE_MINUTE` (Watchtower did this until credfeto-dns#143). **Confirmed not direct-to-internet:**
   Docker's daemon config (`/etc/docker/daemon.json`) sets
   `registry-mirrors: ["https://docker-cache.markridgwell.com"]`, which
   resolves to `192.168.140.250`/`192.168.140.251` - an internal cache/proxy
-  pair (proxy-01/proxy-02). Watchtower
-  pulls through the Docker daemon/API, so it inherits this automatically;
-  it only needs to reach that internal pair, not Docker Hub directly.
-  (Decided: keeping Watchtower - this makes that easy, no public Docker
-  Hub range needed.)
+  pair (proxy-01/proxy-02). `docker compose pull` goes through the
+  Docker daemon, so it inherits this automatically; it only needs to reach
+  that internal pair, not Docker Hub directly. No public Docker Hub range
+  needed.
 
 From systemd units on the host (`ansible-pull.service` /
 `.timer`, runs hourly):
