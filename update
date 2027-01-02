@@ -7,8 +7,9 @@
 # Run it by hand as a user with sudo, or as root. dns-update.timer runs it as
 # root every hour at UPDATE_MINUTE (see README.md, "Scheduled updates"); this
 # script installs and enables that timer itself. A manual run and the timer
-# never overlap: both hold /run/dns-update.lock. scripts/sync-zones runs it as
-# well (as root, a manual run) when a pull brings host config changes.
+# never overlap: both hold /run/dns-update.lock. scripts/sync-zones holds it
+# too around its pull, and runs this script under it (as root, a manual run)
+# when a pull brings host config changes.
 #
 # A run from the timer with no new commits only pulls the images, recreates
 # what changed and exits 0. A manual run, or any run that pulled new commits,
@@ -299,7 +300,7 @@ block_port() {
 SELF="$(readlink -f "$0")"
 BASEDIR="$(dirname "${SELF}")"
 ENV_FILE="${BASEDIR}/.env"
-# Keep in sync with systemd/dns-update.service.
+# Keep in sync with systemd/dns-update.service and scripts/sync-zones.
 LOCK_FILE="/run/dns-update.lock"
 UPDATE_LINK="/usr/local/sbin/dns-update"
 SYSTEMD_DIR="/etc/systemd/system"

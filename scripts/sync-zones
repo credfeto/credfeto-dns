@@ -247,10 +247,12 @@ HOST_CONFIG_PATHS="update docker-compose.yml scripts/egress scripts/dns-egress-r
 # record (a node set up before this existed, or a commit that is no
 # longer in the history) ./update runs once to establish one. ./update
 # is idempotent and finishes with sync-zones --all, so every zone is
-# re-imported too. Exits the script when it runs.
+# re-imported too. Exits the script when it runs. This run already holds
+# ./update's lock, so ./update runs under it (DNS_UPDATE_LOCKED) instead
+# of finding it held.
 run_update() {
     echo "sync-zones: running ./update to apply host config ($1)..."
-    "${BASEDIR}/update" || die "sync-zones: ./update failed; will retry on the next run."
+    DNS_UPDATE_LOCKED=1 "${BASEDIR}/update" || die "sync-zones: ./update failed; will retry on the next run."
     echo "sync-zones: done (./update applied host config and imported all zones)."
     exit 0
 }
@@ -271,6 +273,28 @@ apply_host_config_if_changed() {
     printf '%s\n' "${_changed}" | sed 's/^/  /'
     run_update "changed since last apply"
 }
+
+# ./update's lock. Keep in sync with ../update and
+# ../systemd/dns-update.service. SYNC_ZONES_LOCK_FILE moves it (the tests
+# use this).
+UPDATE_LOCK_FILE="${SYNC_ZONES_LOCK_FILE:-/run/dns-update.lock}"
+
+# Skip while ./update runs; hold its lock for the rest of this run so an
+# update does not pull at the same time (two pulls at once race on
+# .git/FETCH_HEAD). dns-update.service waits for this run to finish. The
+# lock is opened read-only, so a manual run as a user with sudo can lock
+# the file; only root can create it in /run.
+command -v flock > /dev/null 2>&1 || die "sync-zones: flock is required"
+if [ ! -e "${UPDATE_LOCK_FILE}" ]; then
+    { : > "${UPDATE_LOCK_FILE}"; } 2> /dev/null \
+        || sudo touch "${UPDATE_LOCK_FILE}" \
+        || die "sync-zones: could not create ${UPDATE_LOCK_FILE}"
+fi
+exec 8< "${UPDATE_LOCK_FILE}"
+if ! flock -n 8; then
+    echo "sync-zones: ./update is running; skipping"
+    exit 0
+fi
 
 # Refresh the egress table (github.com etc.) on every run, BEFORE the
 # pull: the pull itself needs github.com, whose address rotates often, so
@@ -316,7 +340,7 @@ ensure_log_export
 
 PREV_HEAD="$(git -C "${BASEDIR}" rev-parse HEAD)"
 
-git -C "${BASEDIR}" pull
+git -C "${BASEDIR}" pull --ff-only || die "sync-zones: git pull failed; will retry on the next run."
 
 NEW_HEAD="$(git -C "${BASEDIR}" rev-parse HEAD)"
 

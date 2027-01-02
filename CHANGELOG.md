@@ -102,6 +102,7 @@ Please ADD ALL Changes to the UNRELEASED SECTION and not a specific release
 - librisync.markridgwell.com internal zone pointing at the reverse proxies
 - Per-VLAN .lan forward zones for VLANs 4-24; moved flat names kept as deprecated CNAMEs - #61
 ### Fixed
+- sync-zones and dns-update share one lock, so their pulls no longer race (#147)
 - Egress allows NextDNS by name (dns/steering.nextdns.io), so IPv4 fallback to it works - #83
 - `sync-zones` imports each zone exactly, so CNAMEs replace old A records; failed imports retry
 - Query logs self-heal: sync-zones re-applies the Log Exporter config when VictoriaLogs is silent

@@ -7,6 +7,6 @@ die() {
 }
 
 
-git pull
+git pull --ff-only
 
 docker compose down && docker compose rm -f && docker compose up -d --remove-orphans | die "Could not start container"
