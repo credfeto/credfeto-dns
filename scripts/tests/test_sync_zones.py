@@ -5,6 +5,7 @@ as a node's checkout and runs the checkout's sync-zones with a fake curl
 (fake_technitium.py) first on PATH, so no real API is called.
 """
 
+import fcntl
 import json
 import os
 import shutil
@@ -80,6 +81,7 @@ class Node:
             {
                 "PATH": f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
                 "SYNC_ZONES_STATE_DIR": str(self.state_dir),
+                "SYNC_ZONES_LOCK_FILE": str(self.lock_file),
                 "FAKE_TECHNITIUM_STATE": str(self.server),
                 "FAKE_TECHNITIUM_CALLS": str(self.calls),
             }
@@ -91,6 +93,11 @@ class Node:
         curl.chmod(0o755)
         self.server.write_text("{}", encoding="utf-8")
         self.calls.write_text("", encoding="utf-8")
+
+    @property
+    def lock_file(self):
+        """The stand-in for ./update's /run/dns-update.lock."""
+        return self.state_dir.parent / "dns-update.lock"
 
     def git(self, cwd, *args):
         """Run git in cwd and return its output."""
@@ -364,6 +371,56 @@ class TimerRunTests(TestCase):
         result = self.node.sync()
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(["network.lan"], self.node.imported_zones())
+
+
+# Stands in for ./update: records whether it ran with DNS_UPDATE_LOCKED
+# set and whether the update lock was held (by sync-zones) while it ran.
+FAKE_UPDATE = """#!/bin/sh
+if flock -n "${SYNC_ZONES_LOCK_FILE}" true; then held=no; else held=yes; fi
+echo "locked=${DNS_UPDATE_LOCKED:-} held=${held}" > "${FAKE_UPDATE_LOG}"
+"""
+
+
+class UpdateLockTests(TestCase):
+    """sync-zones shares ./update's lock around its pull (#147)."""
+
+    def setUp(self):
+        self.node = Node(temporary_directory(self))
+        self.node.create({"lan": "firewall IN A 192.168.10.1\n"})
+        self.assertEqual(0, self.node.sync().returncode)
+
+    def test_run_is_skipped_while_update_holds_the_lock(self):
+        """A held lock skips the run: exit 0, no pull and no import."""
+        before = self.node.head()
+        self.node.commit({"lan": NEW_LAN})
+        self.node.lock_file.touch()
+        with open(self.node.lock_file, encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = self.node.sync()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("./update is running; skipping", result.stdout)
+        self.assertEqual(before, self.node.head())
+        self.assertEqual([], self.node.imported_zones())
+
+    def test_missing_lock_file_is_created(self):
+        """With no lock file yet, the run creates it and carries on."""
+        self.node.lock_file.unlink(missing_ok=True)
+        result = self.node.sync()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(self.node.lock_file.exists())
+
+    def test_update_runs_under_the_held_lock(self):
+        """A host config change runs ./update under sync-zones' lock."""
+        log = Path(self.node.env["SYNC_ZONES_STATE_DIR"]).parent / "update.log"
+        update = self.node.origin / "update"
+        update.write_text(FAKE_UPDATE, encoding="utf-8")
+        update.chmod(0o755)
+        self.node.commit({})
+        self.node.env["FAKE_UPDATE_LOG"] = str(log)
+        result = self.node.sync()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("running ./update to apply host config", result.stdout)
+        self.assertEqual("locked=1 held=yes", log.read_text().strip())
 
 
 RESOLVER_ZONES = (
